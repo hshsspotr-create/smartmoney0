@@ -1,0 +1,95 @@
+# إعداد gitleaks للمستودع. المالك: tech-lead. السياسة: docs/security/secrets-policy.md
+# أي تعديل هنا يحتاج مراجعة tech-lead. لا تضف مسارات كاملة إلى allowlist.
+
+title = "smartmoney0 secrets scan"
+
+[extend]
+# القواعد الافتراضية لـ gitleaks (AWS وGCP وGitHub وStripe والمفاتيح الخاصة وغيرها).
+useDefault = true
+
+# ---------------------------------------------------------------------------
+# قواعد خاصة بمشروعنا
+# ---------------------------------------------------------------------------
+
+# أسماء متغيرات البيئة المعتمدة للخادم (BE-01). أي قيمة حقيقية لها في ملف ملتزم تسريب.
+[[rules]]
+id = "smartmoney-env-secret"
+description = "Project secret env var assigned a literal value"
+regex = '''(?i)\b((?:[A-Z0-9_]*_)?(?:SECRET|PASSWORD|PASSWD|PEPPER|HMAC_KEY|API_KEY|PRIVATE_KEY|ACCESS_KEY|AUTH_TOKEN|SIGNING_KEY|DATABASE_URL))\b\s*[:=]\s*["']?([^\s"'#]{8,})'''
+secretGroup = 2
+keywords = ["secret", "password", "passwd", "pepper", "hmac_key", "api_key", "private_key", "access_key", "auth_token", "signing_key", "database_url"]
+[rules.allowlist]
+# عناصر نائبة مسموحة في .env.example والوثائق: <...> أو ${VAR} أو $VAR أو REPLACE_ME أو changeme أو CHANGE_ME_XXX
+# قيم الاختبار الوهمية تحمل العلامة test-only-not-a-secret (أو test_only_not_a_secret) في أي موضع.
+# روابط postgres تُترك لقاعدة postgres-url-with-password التي تفحص كلمة المرور داخلها.
+regexTarget = "secret"
+regexes = [
+  '''^<[^>]*>$''',
+  '''^CHANGE_ME(?:_[A-Z0-9]+)*$''',
+  '''(?i)test[-_]only[-_]not[-_]a[-_]secret''',
+  '''^postgres(?:ql)?://''',
+  '''^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$''',
+  '''(?i)^(replace_me|changeme|placeholder|example|dummy|xxxxxxxx+)$''',
+  '''^process\.env\.''',
+  '''^Platform\.environment''',
+]
+
+# رابط PostgreSQL يحتوي كلمة مرور.
+[[rules]]
+id = "postgres-url-with-password"
+description = "PostgreSQL connection string with embedded password"
+regex = '''postgres(?:ql)?://[^:\s/@]+:([^@\s]+)@[^\s"']+'''
+secretGroup = 1
+keywords = ["postgres://", "postgresql://"]
+[rules.allowlist]
+regexTarget = "secret"
+regexes = [
+  '''^<[^>]*>$''',
+  '''^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$''',
+  '''(?i)^(replace_me|changeme|placeholder|password)$''',
+  '''^CHANGE_ME(?:_[A-Z0-9]+)*$''',
+  '''(?i)test[-_]only[-_]not[-_]a[-_]secret''',
+]
+
+# كلمات مرور مخزن توقيع Android (key.properties أو build.gradle).
+[[rules]]
+id = "android-keystore-password"
+description = "Android keystore/key password in properties or Gradle"
+regex = '''(?i)\b(storePassword|keyPassword)\b\s*[=:]?\s*["']?([^\s"'()]{4,})'''
+secretGroup = 2
+keywords = ["storepassword", "keypassword"]
+[rules.allowlist]
+regexTarget = "secret"
+# المسموح فقط قراءة القيمة من البيئة أو من ملف غير ملتزم.
+regexes = [
+  '''^<[^>]*>$''',
+  '''^CHANGE_ME(?:_[A-Z0-9]+)*$''',
+  '''^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$''',
+  '''^System\.getenv''',
+  '''^keystoreProperties''',
+  '''^(?:System\.)?getenv''',
+]
+
+# ملف حساب خدمة Google (Play Console أو GCP).
+[[rules]]
+id = "gcp-service-account-json"
+description = "Google service account JSON key"
+regex = '''"type"\s*:\s*"service_account"'''
+keywords = ["service_account"]
+
+# مفتاح App Store Connect API أو أي مفتاح PKCS#8 داخل ملف نصي.
+[[rules]]
+id = "pkcs8-private-key-block"
+description = "PKCS#8 / EC private key block (e.g. App Store Connect .p8)"
+regex = '''-----BEGIN (?:EC |ENCRYPTED )?PRIVATE KEY-----'''
+keywords = ["-----begin"]
+
+# ---------------------------------------------------------------------------
+# allowlist عام: ضيّق عمداً.
+# ---------------------------------------------------------------------------
+[allowlist]
+description = "Global allowlist (keep minimal)"
+# ملف الإعداد هذا يحتوي أنماطاً لا أسراراً.
+paths = [
+  '''^\.gitleaks\.toml$''',
+]

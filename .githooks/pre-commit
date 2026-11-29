@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# pre-commit: فحص الأسرار قبل كل التزام. التفعيل مرة واحدة لكل نسخة:
+#   git config core.hooksPath .githooks
+# المتطلب: gitleaks مثبّت خارج المستودع (الإصدار في docs/security/secrets-policy.md).
+# لا تستخدم --no-verify لتجاوز هذا الفحص. CI يعيد الفحص على كل طلب دمج.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+
+"$root/scripts/security/check-forbidden-files.sh" --staged
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "ERROR: gitleaks is not installed. Install it (see docs/security/secrets-policy.md, section 6.1) and retry." >&2
+  exit 1
+fi
+
+gitleaks git --pre-commit --staged --redact --no-banner \
+  --config "$root/.gitleaks.toml" "$root"
