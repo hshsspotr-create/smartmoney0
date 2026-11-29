@@ -1,0 +1,9 @@
+.env
+.env.*
+*.key
+*.pem
+secrets/
+.claude/settings.local.json
+node_modules/
+build/
+.dart_tool/
