@@ -1,0 +1,58 @@
+# DRAFT CI workflow for backend/ (BE-01). Owner of .github/: tech-lead.
+# backend-dev works inside backend/ only, so this file is NOT active here.
+# To activate: tech-lead reviews, pins setup-node to a commit SHA (same style as
+# .github/workflows/secrets-scan.yml), and moves it to .github/workflows/backend.yml.
+# Secrets scanning (gitleaks) and the deny-list check stay in TL-02 / TL-03 workflows.
+name: backend
+
+on:
+  pull_request:
+    paths: ["backend/**"]
+  push:
+    branches: [main]
+    paths: ["backend/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js (version from backend/.nvmrc)
+        uses: actions/setup-node@PIN_COMMIT_SHA # TODO(tech-lead): pin to a reviewed release SHA
+        with:
+          node-version-file: backend/.nvmrc
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install (lockfile only, no install scripts)
+        run: npm ci --ignore-scripts
+
+      - name: Dependency audit
+        run: npm audit --audit-level=high
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
