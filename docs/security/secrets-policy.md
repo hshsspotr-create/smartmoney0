@@ -111,7 +111,7 @@
 وفحص مكمّل بالاسم في `scripts/security/check-forbidden-files.sh` يرفض ملفات `.jks` و`.keystore` و`.p12` و`.pfx` و`.p8` و`.pem` و`.key` و`.mobileprovision` و`key.properties` و`google-services.json` و`GoogleService-Info.plist` و`.env` و`*.env` وأي ملف داخل مجلد `secrets/` و`*.tfstate*` وملفات حسابات الخدمة ومفاتيح SSH، حتى لو أُضيفت بـ `git add -f`. المطابقة **غير حساسة لحالة الأحرف** (`UPLOAD.JKS` يُرفض)، والأسماء تُقرأ مفصولة بـ NUL مع `core.quotePath=false`، فلا تمر الأسماء العربية أو التي فيها علامة اقتباس أو tab أو سطر جديد. ويغطي السكربت على الأقل كل قسم الأسرار في `.gitignore`. وأي نمط يُضاف إلى ذلك القسم يُضاف إلى السكربت واختباره.
 
 **اختبارات الانحدار** (تعمل في CI على كل طلب دمج، ومعها `scripts/security/test-changed-paths.sh` لكاشف التغييرات في الفحوص الإلزامية، البند 9.1):
-- `scripts/security/test-check-forbidden-files.sh`: 42 اسماً ممنوعاً و14 اسماً مسموحاً في الأوضاع الثلاثة، ومنها `مفتاح.jks` و`a"b.p12` وأسماء فيها tab وسطر جديد وحروف كبيرة ومسافة أو نقطة في آخرها (`x.jks `)، وإعادة تسمية إلى اسم ممنوع.
+- `scripts/security/test-check-forbidden-files.sh`: 55 اسماً ممنوعاً و17 اسماً مسموحاً في الأوضاع الثلاثة، ومنها `مفتاح.jks` و`a"b.p12` وأسماء فيها tab وسطر جديد وحروف كبيرة ومسافة أو نقطة في آخرها (`x.jks `)، ولواحق النسخ الاحتياطية (`k.jks.bak` و`k.jks~` و`upload.p12.old`)، وإعادة تسمية إلى اسم ممنوع.
 - `scripts/security/test-gitleaks-config.sh`: ما يجب أن تكتشفه القواعد، وما يجب أن تقبله (العناصر النائبة، و`process.env`، و`getProperty` في Gradle، وعلامة `test-only-not-a-secret`).
 
 ### 6.1 قبل الالتزام (على جهاز كل مطوّر)
@@ -149,7 +149,7 @@
 | `scripts/security/check-forbidden-files.sh` | يُشغّل بنسخة الفرع الأساسي ثم بنسخة الطلب، ويجب أن تنجح الاثنتان |
 | `.github/workflows/*` و`.github/scripts/*` | لا يمكن حمايتها من داخل الـ workflow، فالطلب يشغّل نسخته. الحماية: **CODEOWNERS** (`.github/CODEOWNERS`) لتوثيق الملكية، وبحساب واحد **تقرير code-reviewer يذكر أي تغيير فيها صراحة** قبل الدمج (البند 9.2). ويُفعّل «Require review from Code Owners» عند انضمام عضو ثانٍ (البند 9.3، القرار 13) |
 
-`.github/CODEOWNERS` يغطي: `.github/` (ومنه `workflows/` و`scripts/`)، و`.gitleaks.toml`، و`.gitleaksignore`، و`osv-scanner.toml`، و`.githooks/`، و`scripts/security/`، و`.gitignore`، و`docs/security/` (ومنه `package-denylist.txt` صراحة)، و`app/tool/` كاملاً، أي منطق فحوص التطبيق.
+`.github/CODEOWNERS` يغطي: `.github/` (ومنه `workflows/` و`scripts/`)، و`.gitleaks.toml`، و`.gitleaksignore`، و`osv-scanner.toml`، و`.githooks/`، و`scripts/security/`، و`.gitignore`، و`docs/security/` (ومنه `package-denylist.txt` صراحة)، و`app/tool/` كاملاً، أي منطق فحوص التطبيق. ويغطي أيضاً ضوابط المنصتين: `build.gradle.kts` (حارس التوقيع)، و`MainActivity.kt`، وملفات `AndroidManifest.xml` الثلاثة، و`data_extraction_rules.xml`، و`ios/Runner/Info.plist`، و`PrivacyInfo.xcprivacy`.
 
 **البديل المرفوض:** `pull_request_target`، أي تشغيل الـ workflow من الفرع الأساسي. يحل مشكلة تعديل الـ workflow، لكنه يشغّل في سياق له صلاحيات أعلى، ويحتاج checkout لكود الطلب غير الموثوق داخله. وهذا نمط هجوم معروف، فلا نعتمده.
 

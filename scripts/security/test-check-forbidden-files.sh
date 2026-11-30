@@ -56,6 +56,20 @@ forbidden=(
   "google-services.json "
   ".env.example "
   "upload.p12 ."
+  # ت9 (المراجعة الثالثة): لواحق النسخ الاحتياطية
+  "k.jks.bak"
+  "k.jks~"
+  "upload.p12.old"
+  "release.keystore.orig"
+  "AuthKey.p8.tmp"
+  "k.JKS.BAK"
+  "k.jks.bak~"
+  "k.jks.1"
+  "k.jks.backup"
+  "key.properties.bak"
+  "google-services.json.orig"
+  "server.pem.swp"
+  "k.jks.bak "
 )
 
 # أسماء يجب قبولها.
@@ -74,6 +88,9 @@ allowed=(
   "ملف عربي.md"
   "notes.jks.md"
   "jks "
+  "docs/how-to-use-p12.md"
+  "app/lib/keystore_service.dart"
+  "k.jks.md"
 )
 
 fail=0

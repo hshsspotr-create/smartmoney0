@@ -13,7 +13,9 @@ set -euo pipefail
 
 # يجب أن يغطي على الأقل كل قسم الأسرار في .gitignore.
 # [[:space:].]*$: مسافات أو نقاط زائدة في آخر الاسم لا تُخفي الامتداد (`x.jks `، ت5 في المراجعة الثانية).
-FORBIDDEN_REGEX='(^|/)secrets/|(^|/)(\.env(\.[^/]*)?|[^/]*\.env|key\.properties|google-services\.json|googleservice-info\.plist|credentials\.json|[^/]*service[-_]account[^/]*\.json|id_rsa|id_ed25519|id_ecdsa|[^/]*\.tfstate(\.[^/]*)?)[[:space:].]*$|\.(jks|keystore|p12|pfx|p8|pem|key|mobileprovision|provisionprofile)[[:space:].]*$'
+# ولواحق النسخ الاحتياطية بعد الامتداد (.bak و.orig و.old و.tmp و~ و.1 ونحوها) لا تُخفيه أيضاً (ت9 في المراجعة الثالثة).
+# اللواحق قائمة محددة لا «أي لاحقة»، حتى لا يُرفض ملف مشروع مثل notes.jks.md.
+FORBIDDEN_REGEX='(^|/)secrets/|(^|/)(\.env(\.[^/]*)?|[^/]*\.env|key\.properties|google-services\.json|googleservice-info\.plist|credentials\.json|[^/]*service[-_]account[^/]*\.json|id_rsa|id_ed25519|id_ecdsa|[^/]*\.tfstate(\.[^/]*)?)((\.(bak|backup|orig|old|tmp|temp|save|sav|swp|copy|prev|[0-9]+))|~[0-9]*)*[[:space:].]*$|\.(jks|keystore|p12|pfx|p8|pem|key|mobileprovision|provisionprofile)((\.(bak|backup|orig|old|tmp|temp|save|sav|swp|copy|prev|[0-9]+))|~[0-9]*)*[[:space:].]*$'
 # مسموح: ملفات القوالب ذات العناصر النائبة فقط.
 ALLOWED_REGEX='(^|/)\.env\.example$'
 

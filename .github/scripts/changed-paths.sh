@@ -28,7 +28,9 @@ fi
 if [ "$EVENT_NAME" = "pull_request" ]; then range="${from}...${to}"; else range="${from}..${to}"; fi
 
 # لا grep -q في أنبوب مع pipefail: يخرج مبكراً فيتلقى git إشارة SIGPIPE ويفشل الأنبوب.
-matches="$(git -c core.quotePath=false diff --name-only -z "$range" | { grep -zE -- "$regex" || true; } | tr '\0' '\n')"
+# --no-renames: إعادة التسمية تظهر حذفاً للمسار القديم وإضافة للجديد، فيُرى الاثنان (ج3 في المراجعة الثالثة).
+# دونه يعرض git المسار الجديد وحده، فنقل ملف من app/tool/ إلى docs/ كان يعطي relevant=false.
+matches="$(git -c core.quotePath=false -c diff.renames=false diff --no-renames --name-only -z "$range" | { grep -zE -- "$regex" || true; } | tr '\0' '\n')"
 if [ -n "$matches" ]; then
   emit true "changes match $regex"
 fi

@@ -9,6 +9,11 @@ base=$(c README.md); git branch -q base
 app=$(c app/lib/main.dart)
 docs=$(c docs/x.md)
 git checkout -q -b side base; side=$(c backend/src/a.ts)
+# ج3: نقل ملف من app/ إلى docs/ بإعادة تسمية (git mv)، ثم نقل معاكس.
+git checkout -q -b mv base; mkdir -p app/tool; echo guard > app/tool/guard.dart; git add app/tool/guard.dart; git commit -qm add-guard
+mvbase=$(git rev-parse HEAD); mkdir -p docs; git mv app/tool/guard.dart docs/guard.dart; git commit -qm mv-out; mvout=$(git rev-parse HEAD)
+git mv docs/guard.dart docs/g2.dart; git commit -qm mv-docs; mvdocs=$(git rev-parse HEAD)
+git mv docs/g2.dart backend/guard.dart 2>/dev/null || { mkdir -p backend; git mv docs/g2.dart backend/guard.dart; }; git commit -qm mv-in; mvin=$(git rev-parse HEAD)
 APP='^(app/|parent-dashboard/|\.github/workflows/app\.yml$)'
 BE='^(backend/|\.github/workflows/backend\.yml$)'
 pass=0; fail=0
@@ -29,6 +34,10 @@ t true  "$APP" EVENT_NAME=push BEFORE_SHA="$base" AFTER_SHA="$docs"
 t false "$APP" EVENT_NAME=push BEFORE_SHA="$app"  AFTER_SHA="$docs"
 t true  "$APP" EVENT_NAME=push BEFORE_SHA=0000000000000000000000000000000000000000 AFTER_SHA="$docs"
 t true  "$APP" EVENT_NAME=push BEFORE_SHA=1111111111111111111111111111111111111111 AFTER_SHA="$docs"
+t true  "$APP" EVENT_NAME=pull_request BASE_SHA="$mvbase" HEAD_SHA="$mvout"   # مصدر النقل في app/
+t true  "$APP" EVENT_NAME=push BEFORE_SHA="$mvbase" AFTER_SHA="$mvout"
+t false "$APP" EVENT_NAME=pull_request BASE_SHA="$mvout" HEAD_SHA="$mvdocs"   # نقل داخل docs/ فقط
+t true  "$BE"  EVENT_NAME=pull_request BASE_SHA="$mvdocs" HEAD_SHA="$mvin"    # الوجهة في backend/
 t true  "$APP" EVENT_NAME=schedule
 t true  "$APP" EVENT_NAME=workflow_dispatch
 t true  "$APP" EVENT_NAME=pull_request
