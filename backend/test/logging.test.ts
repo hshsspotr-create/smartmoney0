@@ -55,6 +55,26 @@ function registerCarelessRoutes(app: FastifyInstance): void {
     },
   );
 
+  // Forgetting `return reply` makes Fastify warn with FST_ERR_REP_ALREADY_SENT,
+  // whose message contains the raw URL including the query string.
+  app.get(
+    '/v1/test/twice',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          additionalProperties: false,
+          properties: { phone: { type: 'string' }, nickname: { type: 'string' } },
+        },
+        response: { 200: okResponse, ...standardErrorResponses },
+      },
+    },
+    async (_request, reply) => {
+      await reply.send({ ok: true });
+      await reply.send({ ok: true });
+    },
+  );
+
   app.post<{ Body: { phone: string; email: string; otp: string; nickname: string; note: string } }>(
     '/v1/test/boom',
     { schema: { querystring: emptyQuery, body: bodySchema, response: { 200: okResponse, ...standardErrorResponses } } },
@@ -136,11 +156,18 @@ describe('logs contain no personal or child data (b8)', () => {
       }),
       // normal health check
       await app.inject({ method: 'GET', url: '/v1/health', headers }),
+      // reply sent twice: Fastify's own warning carries the raw URL
+      await app.inject({
+        method: 'GET',
+        url: `/v1/test/twice?phone=${encodeURIComponent(SENTINELS.phone)}&nickname=${encodeURIComponent(SENTINELS.nicknameArabic)}`,
+      }),
+      // body on DELETE is rejected before parsing
+      await app.inject({ method: 'DELETE', url: '/v1/health', payload: sentinelBody() }),
     ];
 
     assert.deepEqual(
       responses.map((r) => r.statusCode),
-      [200, 400, 400, 413, 415, 500, 400, 404, 200],
+      [200, 400, 400, 413, 415, 500, 400, 404, 200, 200, 400],
     );
   });
 
@@ -175,7 +202,7 @@ describe('logs contain no personal or child data (b8)', () => {
     assert.ok(messages.has(REDACTED_MESSAGE));
     for (const msg of messages) {
       assert.ok(
-        msg === undefined || msg === REDACTED_MESSAGE || Object.values(LOG_EVENTS).includes(msg as never),
+        msg === REDACTED_MESSAGE || Object.values(LOG_EVENTS).includes(msg as never),
         `unexpected message ${String(msg)}`,
       );
     }
@@ -183,9 +210,19 @@ describe('logs contain no personal or child data (b8)', () => {
 
   it('logs one request_completed line per request with the route template, never the raw URL', () => {
     const completed = logs.records().filter((r) => r['msg'] === LOG_EVENTS.requestCompleted && typeof r['statusCode'] === 'number');
-    assert.equal(completed.length, 9);
+    assert.equal(completed.length, 11);
     const routes = new Set(completed.map((r) => r['route']));
-    assert.deepEqual([...routes].sort(), ['/v1/health', '/v1/test/boom', '/v1/test/careless', 'unmatched'].sort());
+    assert.deepEqual(
+      [...routes].sort(),
+      ['/v1/health', '/v1/test/boom', '/v1/test/careless', '/v1/test/twice', 'unmatched'].sort(),
+    );
+  });
+
+  it('logs the double-send warning without its message (review c1)', () => {
+    const warning = logs.records().find((r) => r['errorCode'] === 'FST_ERR_REP_ALREADY_SENT');
+    assert.ok(warning, 'expected the Fastify double-send warning to be logged');
+    assert.equal(warning['msg'], REDACTED_MESSAGE);
+    assert.equal(warning['level'], 'warn');
   });
 
   it('logs server errors by type and code only', () => {
@@ -196,6 +233,59 @@ describe('logs contain no personal or child data (b8)', () => {
 });
 
 describe('logger allowlist (unit)', () => {
+  it('never promotes err.message into msg when no message is given (review c1)', () => {
+    const stream = new MemoryLogStream();
+    const log = createLogger('info', stream);
+    log.error({ err: new Error(`nickname=${SENTINELS.nicknameLatin} phone=${SENTINELS.phone}`) });
+    log.error({ err: { message: `otp ${SENTINELS.otp} email ${SENTINELS.email}` } });
+    log.warn({ err: Object.assign(new Error(SENTINELS.email), { code: 'E_X' }) });
+    log.info({ msg: `phone ${SENTINELS.phone}` });
+    log.info({ message: SENTINELS.nicknameArabic, error: new Error(SENTINELS.bodyField) });
+    log.info({});
+    log.info(undefined);
+    log.info(42);
+    assertNoSentinels(stream.text);
+    const records = stream.records();
+    assert.equal(records.length, 8);
+    for (const record of records) {
+      assert.equal(record['msg'], REDACTED_MESSAGE);
+      assert.ok(!('err' in record));
+    }
+    assert.equal(records[0]?.['errorType'], 'Error');
+    assert.equal(records[2]?.['errorCode'], 'E_X');
+  });
+
+  it('applies a per-key value check to every allowlisted field', () => {
+    const stream = new MemoryLogStream();
+    const log = createLogger('info', stream);
+    log.info(
+      {
+        reqId: SENTINELS.otp,
+        ip: SENTINELS.phoneLocal,
+        route: `/v1/children/${SENTINELS.phoneLocal}`,
+        method: SENTINELS.nicknameLatin,
+        host: SENTINELS.email,
+        appEnv: SENTINELS.nicknameLatin,
+        statusCode: Number(SENTINELS.otp),
+        port: Number(SENTINELS.otp),
+        errorCode: SENTINELS.nicknameLatin.toUpperCase(),
+      },
+      LOG_EVENTS.requestCompleted,
+    );
+    log.info(
+      { reqId: '0b9f1c2e-3d4a-4b5c-8d6e-7f8091a2b3c4', ip: '::1', route: '/v1/children/:childId', method: 'GET', statusCode: 200 },
+      LOG_EVENTS.requestCompleted,
+    );
+    assertNoSentinels(stream.text);
+    const [bad, good] = stream.records();
+    for (const key of ['reqId', 'ip', 'route', 'method', 'host', 'appEnv', 'statusCode', 'port']) {
+      assert.equal(bad?.[key], '[redacted]', key);
+    }
+    assert.equal(good?.['ip'], '::1');
+    assert.equal(good['route'], '/v1/children/:childId');
+    assert.equal(good['statusCode'], 200);
+  });
+
   it('drops keys and nested objects outside the allowlist', () => {
     const stream = new MemoryLogStream();
     const log = createLogger('info', stream);
@@ -214,7 +304,7 @@ describe('logger allowlist (unit)', () => {
   it('ignores child options that could bypass the allowlist', () => {
     const stream = new MemoryLogStream();
     const log = createLogger('info', stream).child(
-      { reqId: 'abc' },
+      { route: '/v1/health' },
       { msgPrefix: `${SENTINELS.phone} `, formatters: { log: (o: object) => o } },
     );
     log.info({ email: SENTINELS.email }, LOG_EVENTS.requestCompleted);
@@ -223,10 +313,11 @@ describe('logger allowlist (unit)', () => {
 
   it('filters child bindings too', () => {
     const stream = new MemoryLogStream();
-    const log = createLogger('info', stream).child({ reqId: 'abc', phone: SENTINELS.phone });
+    const reqId = '0b9f1c2e-3d4a-4b5c-8d6e-7f8091a2b3c4';
+    const log = createLogger('info', stream).child({ reqId, phone: SENTINELS.phone });
     log.info(LOG_EVENTS.requestCompleted);
     assertNoSentinels(stream.text);
-    assert.equal(stream.records()[0]?.['reqId'], 'abc');
+    assert.equal(stream.records()[0]?.['reqId'], reqId);
   });
 
   it('drops error messages and stacks, keeps type and code', () => {
@@ -241,7 +332,7 @@ describe('logger allowlist (unit)', () => {
       assert.equal(record['errorCode'], 'E_BAD');
     }
     const [withoutMessage, withMessage] = stream.records();
-    assert.equal(withoutMessage?.['msg'], undefined);
+    assert.equal(withoutMessage?.['msg'], REDACTED_MESSAGE);
     assert.equal(withMessage?.['msg'], REDACTED_MESSAGE);
   });
 });

@@ -5,7 +5,11 @@
  */
 import { buildApp } from './app.js';
 import { ConfigError, loadConfig, type Config } from './config.js';
-import { LOG_EVENTS, errorFields } from './logger.js';
+import { LOG_EVENTS, createLogger, errorFields } from './logger.js';
+import { installProcessHandlers } from './process-handlers.js';
+
+// Installed first, so even a crash during startup never prints a raw stack.
+installProcessHandlers(createLogger('info'));
 
 async function main(): Promise<void> {
   let config: Config;

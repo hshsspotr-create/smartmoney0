@@ -75,3 +75,27 @@ describe('server boot with complete configuration', () => {
     assert.ok(!/test[-_]only[-_]not[-_]a[-_]secret/i.test(stdout), 'secret value in stdout');
   });
 });
+
+describe('process crash handlers (review m7)', () => {
+  const FIXTURE = fileURLToPath(new URL('./fixtures/crash.js', import.meta.url));
+  for (const kind of ['exception', 'rejection']) {
+    it(`logs only type and code on an unhandled ${kind}, then exits 1`, () => {
+      const result = spawnSync(process.execPath, [FIXTURE, kind], {
+        env: { PATH: process.env['PATH'] ?? '' },
+        encoding: 'utf8',
+        timeout: 15_000,
+      });
+      assert.equal(result.status, 1);
+      const output = result.stdout + result.stderr;
+      for (const value of ['9647712345678', 'StarSentinelNick', '493817', 'at ']) {
+        assert.ok(!output.includes(value), `crash output contains "${value}"`);
+      }
+      assert.equal(result.stderr, '');
+      const record = JSON.parse(result.stdout.trim()) as Record<string, unknown>;
+      assert.equal(record['level'], 'fatal');
+      assert.equal(record['msg'], 'process_crashed');
+      assert.equal(record['errorType'], kind === 'rejection' ? 'TypeError' : 'RangeError');
+      assert.equal(record['errorCode'], 'E_FIXTURE');
+    });
+  }
+});

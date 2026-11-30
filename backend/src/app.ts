@@ -9,7 +9,7 @@ import Fastify, {
 import type { DestinationStream } from 'pino';
 import type { Config } from './config.js';
 import { LOG_EVENTS, createLogger, errorFields } from './logger.js';
-import { routeSchemaProblems } from './route-policy.js';
+import { METHODS_WITH_BODY, routeSchemaProblems } from './route-policy.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { errorBody, type ErrorCode } from './schemas/common.js';
 
@@ -42,10 +42,14 @@ function classifyError(error: FastifyError): { status: number; code: ErrorCode }
   switch (status) {
     case 404:
       return { status, code: 'not_found' };
+    case 405:
+      return { status, code: 'method_not_allowed' };
     case 413:
       return { status, code: 'payload_too_large' };
     case 415:
       return { status, code: 'unsupported_media_type' };
+    case 429:
+      return { status, code: 'rate_limited' };
     default:
       if (status >= 400 && status < 500) return { status: 400, code: 'bad_request' };
       return { status: 500, code: 'internal_error' };
@@ -96,6 +100,21 @@ export function buildApp(config: Config, options: BuildAppOptions = {}): Fastify
 
   // JSON only. text/plain is accepted by Fastify by default; we do not.
   app.removeContentTypeParser('text/plain');
+
+  // Fastify parses JSON bodies for DELETE and OPTIONS too, but the schema
+  // policy forbids body schemas there, so such a body would reach the handler
+  // unvalidated. Reject any body on methods that do not declare one, before
+  // it is parsed.
+  app.addHook('onRequest', async (request, reply) => {
+    if (METHODS_WITH_BODY.has(request.method)) return;
+    const length = request.headers['content-length'];
+    const hasBody =
+      request.headers['transfer-encoding'] !== undefined ||
+      (length !== undefined && length !== '0');
+    if (hasBody) {
+      await reply.status(400).send(errorBody('bad_request'));
+    }
+  });
 
   app.addHook('onSend', async (_request, reply, payload) => {
     void reply.header('cache-control', 'no-store');

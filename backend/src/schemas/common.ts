@@ -11,8 +11,10 @@ export const ERROR_CODES = [
   'bad_request',
   'validation_failed',
   'not_found',
+  'method_not_allowed',
   'payload_too_large',
   'unsupported_media_type',
+  'rate_limited',
   'internal_error',
 ] as const;
 

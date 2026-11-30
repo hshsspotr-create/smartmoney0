@@ -47,6 +47,13 @@ describe('loadConfig', () => {
     });
   }
 
+  for (const placeholder of ['change_me', 'ChangeMe', 'change-me-please']) {
+    it(`treats placeholder "${placeholder}" as missing, whatever the case`, () => {
+      const err = expectConfigError({ ...TEST_ENV, DATABASE_URL: `postgres://test-only-not-a-secret:${placeholder}@localhost/db` });
+      assert.deepEqual(err.missing, ['DATABASE_URL']);
+    });
+  }
+
   for (const appEnv of ['development', 'staging', 'production']) {
     it(`rejects test-only secret values outside APP_ENV=test (${appEnv})`, () => {
       const err = expectConfigError({ ...TEST_ENV, APP_ENV: appEnv });

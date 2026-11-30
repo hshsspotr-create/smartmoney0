@@ -34,9 +34,21 @@ and prints only the variable NAMES if a secret is missing, empty, still a
   schema for path parameters, and 2xx/4xx/5xx response schemas. Ajv does not
   strip or coerce: unknown fields are rejected.
 - **Logs (privacy b8)**: JSON lines through an allowlist (`src/logger.ts`).
-  Only allowlisted keys with primitive values and allowlisted messages pass;
-  error messages and stacks are never logged; the route template is logged,
-  never the raw URL or query string; child-logger bindings are filtered too.
+  Every call is reduced to `[fields, message]` *before* pino sees it, so pino
+  can never promote `err.message` into `msg` (this covered Fastify's own
+  "Reply was already sent" warning, which carries the raw URL). Only
+  allowlisted keys pass, each with its own value check (UUID, IP, closed
+  method list, route-template pattern...); a failing value becomes
+  `[redacted]`. Only allowlisted messages pass; anything else, including a
+  missing message, becomes `redacted_message`. Errors are logged by type name
+  and code only, never message or stack. The route template is logged, never
+  the raw URL or query string. Child-logger bindings are filtered too.
+- **Crashes**: `uncaughtException` and `unhandledRejection` are logged as
+  `process_crashed` with error type and code only, then the process exits 1
+  (no raw stack on stderr).
+- **No unvalidated bodies**: only POST/PUT/PATCH may carry a body (and must
+  declare a closed schema). A body on GET/HEAD/DELETE/OPTIONS is rejected with
+  400 before parsing.
 - **Limits**: body limit 16 KiB, request timeout 10 s, connection timeout 10 s,
   keep-alive 5 s (configurable within bounds). JSON only (415 otherwise).
 - Responses carry `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.

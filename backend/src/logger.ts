@@ -9,6 +9,11 @@
  *  - Only messages from LOG_EVENTS (plus Fastify's own "Server listening at"
  *    line) are kept. Any other message, including interpolated strings and
  *    Error messages, is replaced by REDACTED_MESSAGE.
+ *  - Fields are filtered BEFORE they reach pino, so pino never sees an `err`
+ *    or `msg` key it could promote into the message. A missing message is
+ *    always replaced by REDACTED_MESSAGE.
+ *  - Every allowlisted key has its own value check (UUID, IP, closed list,
+ *    route-template pattern...). A value that fails it becomes "[redacted]".
  *  - Errors are reduced to their type name and a machine code; error
  *    messages and stacks are never logged because they can echo input.
  *
@@ -16,6 +21,7 @@
  * path, status code, IP address). "route" is the route TEMPLATE
  * (e.g. /v1/children/:id), never the raw URL.
  */
+import { isIP } from 'node:net';
 import { pino, type DestinationStream, type Logger, type LoggerOptions } from 'pino';
 import type { LogLevel } from './config.js';
 
@@ -25,6 +31,7 @@ export const LOG_EVENTS = {
   serverStopped: 'server_stopped',
   requestCompleted: 'request_completed',
   requestFailed: 'request_failed',
+  processCrashed: 'process_crashed',
 } as const;
 
 export type LogEvent = (typeof LOG_EVENTS)[keyof typeof LOG_EVENTS];
@@ -32,46 +39,56 @@ export type LogEvent = (typeof LOG_EVENTS)[keyof typeof LOG_EVENTS];
 export const REDACTED_MESSAGE = 'redacted_message';
 export const REDACTED_VALUE = '[redacted]';
 
-export const ALLOWED_LOG_FIELDS: ReadonlySet<string> = new Set([
-  'reqId',
-  'method',
-  'route',
-  'statusCode',
-  'responseTimeMs',
-  'ip',
-  'errorType',
-  'errorCode',
-  'appEnv',
-  'host',
-  'port',
-]);
-
-const ALLOWED_MESSAGES: ReadonlySet<string> = new Set(Object.values(LOG_EVENTS));
-const FASTIFY_LISTENING = /^Server listening at https?:\/\/[\w.:[\]-]{1,100}$/;
-const SAFE_STRING = /^[\w.:/[\]%*-]{0,200}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const HTTP_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
+const APP_ENV_VALUES: ReadonlySet<string> = new Set(['development', 'test', 'staging', 'production']);
+// Route templates only: every literal segment starts with a letter, so a raw
+// identifier, phone number or OTP (digits) can never pass as a "route".
+const ROUTE_TEMPLATE = /^(unmatched|\/v1(\/(?:[a-z][a-z0-9-]{0,40}|:[a-zA-Z][a-zA-Z0-9]{0,40}))*)$/;
+const HOSTNAME = /^(localhost|[a-z][a-z0-9.-]{0,100})$/;
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const ERROR_TYPE = /^[A-Za-z]{1,64}$/;
+const FASTIFY_LISTENING = /^Server listening at https?:\/\/[\w.:[\]-]{1,100}$/;
+
+type Primitive = string | number | boolean;
+type Check = (value: unknown) => boolean;
+
+const isString = (re: RegExp): Check => (v) => typeof v === 'string' && re.test(v);
+const isInt = (min: number, max: number): Check => (v) =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+
+/** Allowlisted keys and the check each value must pass. */
+const FIELD_CHECKS: ReadonlyMap<string, Check> = new Map<string, Check>([
+  ['reqId', isString(UUID)],
+  ['method', (v) => typeof v === 'string' && HTTP_METHODS.has(v)],
+  ['route', isString(ROUTE_TEMPLATE)],
+  ['statusCode', isInt(100, 599)],
+  ['responseTimeMs', isInt(0, 3_600_000)],
+  ['ip', (v) => typeof v === 'string' && isIP(v) !== 0],
+  ['errorType', isString(ERROR_TYPE)],
+  ['errorCode', isString(ERROR_CODE)],
+  ['appEnv', (v) => typeof v === 'string' && APP_ENV_VALUES.has(v)],
+  ['host', (v) => typeof v === 'string' && (isIP(v) !== 0 || HOSTNAME.test(v))],
+  ['port', isInt(0, 65535)],
+]);
+
+export const ALLOWED_LOG_FIELDS: ReadonlySet<string> = new Set(FIELD_CHECKS.keys());
+
+const ALLOWED_MESSAGES: ReadonlySet<string> = new Set(Object.values(LOG_EVENTS));
 
 export function isAllowedMessage(msg: string): boolean {
   return ALLOWED_MESSAGES.has(msg) || FASTIFY_LISTENING.test(msg);
 }
 
-type Primitive = string | number | boolean;
-
-function safeValue(value: unknown): Primitive | undefined {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'string') return SAFE_STRING.test(value) ? value : REDACTED_VALUE;
-  return undefined;
-}
-
-/** Keeps allowlisted keys with primitive, pattern-checked values only. */
+/** Keeps allowlisted keys whose values pass their per-key check. */
 export function filterLogFields(input: Record<string, unknown>): Record<string, Primitive> {
   const out: Record<string, Primitive> = {};
   for (const key of Object.keys(input)) {
-    if (!ALLOWED_LOG_FIELDS.has(key)) continue;
-    const value = safeValue(input[key]);
-    if (value !== undefined) out[key] = value;
+    const check = FIELD_CHECKS.get(key);
+    if (check === undefined) continue;
+    const value = input[key];
+    if (value === undefined || value === null) continue;
+    out[key] = check(value) ? (value as Primitive) : REDACTED_VALUE;
   }
   return out;
 }
@@ -87,7 +104,12 @@ export function errorFields(err: unknown): Record<string, string> {
   return out;
 }
 
-function sanitizeArgs(args: readonly unknown[]): [Record<string, unknown>, string?] {
+/**
+ * Turns any pino call shape into exactly [filteredFields, allowedMessage].
+ * Filtering happens here, before pino: pino promotes `err.message` into `msg`
+ * when no message is given, so `err` (and `msg`) must never reach it.
+ */
+export function sanitizeArgs(args: readonly unknown[]): [Record<string, Primitive>, string] {
   const [first, second] = args;
   let fields: Record<string, unknown> = {};
   let msg: unknown;
@@ -99,13 +121,12 @@ function sanitizeArgs(args: readonly unknown[]): [Record<string, unknown>, strin
     msg = second;
   } else if (first !== null && typeof first === 'object') {
     const obj = first as Record<string, unknown>;
-    fields = { ...obj, ...errorFields(obj['err']) };
+    fields = { ...obj, ...errorFields(obj['err']), ...errorFields(obj['error']) };
     msg = second;
   }
 
-  if (msg === undefined) return [fields];
-  if (typeof msg === 'string' && isAllowedMessage(msg)) return [fields, msg];
-  return [fields, REDACTED_MESSAGE];
+  const safeMsg = typeof msg === 'string' && isAllowedMessage(msg) ? msg : REDACTED_MESSAGE;
+  return [filterLogFields(fields), safeMsg];
 }
 
 export function loggerOptions(level: LogLevel): LoggerOptions {

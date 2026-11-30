@@ -32,7 +32,10 @@ export interface Config {
 /** Names of every environment variable that holds a secret. */
 export const SECRET_ENV_VARS = ['DATABASE_URL'] as const;
 
-/** Marker used in .env.example; a secret containing it is treated as missing. */
+/**
+ * Marker used in .env.example; a secret containing it (any case, with or
+ * without separators: CHANGE_ME, change-me, ChangeMe) is treated as missing.
+ */
 export const PLACEHOLDER_MARKER = 'CHANGE_ME';
 
 /**
@@ -125,7 +128,7 @@ export function loadConfig(env: Env): Config {
   // Secrets: no defaults, placeholders rejected.
   const readSecret = (name: (typeof SECRET_ENV_VARS)[number]): string => {
     const value = env[name];
-    if (value === undefined || value.trim() === '' || value.includes(PLACEHOLDER_MARKER)) {
+    if (value === undefined || value.trim() === '' || value.toUpperCase().replace(/[-_\s]/g, '').includes('CHANGEME')) {
       missing.push(name);
       return '';
     }

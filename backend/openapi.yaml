@@ -15,6 +15,8 @@ info:
     - Requests are JSON only (`application/json`). Unknown fields are rejected
       (`additionalProperties: false`), never silently dropped.
     - Query strings are rejected unless declared.
+    - Methods without a declared request body (GET, HEAD, DELETE, OPTIONS)
+      reject any request body with 400 `bad_request`.
     - Errors use the `ErrorResponse` body with a closed set of codes and never
       echo request content.
     - Responses carry `Cache-Control: no-store`.
@@ -74,6 +76,8 @@ components:
                 - bad_request
                 - validation_failed
                 - not_found
+                - method_not_allowed
                 - payload_too_large
                 - unsupported_media_type
+                - rate_limited
                 - internal_error

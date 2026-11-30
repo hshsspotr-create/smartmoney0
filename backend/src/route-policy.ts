@@ -5,7 +5,8 @@
  */
 import type { RouteOptions } from 'fastify';
 
-const METHODS_WITH_BODY = new Set(['POST', 'PUT', 'PATCH']);
+/** The only methods that may carry a request body (and must declare its schema). */
+export const METHODS_WITH_BODY: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH']);
 
 function hasClosedObjectSchema(schema: unknown): boolean {
   if (schema === null || typeof schema !== 'object') return false;
