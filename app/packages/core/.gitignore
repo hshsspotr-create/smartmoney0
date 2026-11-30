@@ -1,0 +1,4 @@
+.dart_tool/
+build/
+# حزمة مكتبة: القفل المعتمد هو app/pubspec.lock.
+pubspec.lock

@@ -1,0 +1,34 @@
+name: hassalati
+description: "حصّالتي: تطبيق تعليمي للثقافة المالية للأطفال (رصيد محاكاة فقط)"
+publish_to: 'none'
+
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+  # الإصدار المثبّت في .flutter-version (3.50.1). الفحص tool/checks يرفض غيره.
+  flutter: '>=3.50.1'
+
+# كل تبعية هنا تمر بمراجعة tech-lead وتُسجّل في docs/security/dependencies.md
+# (TL-03). قائمة المنع في ADR-000 البند 6، ويفحصها tool/checks آلياً.
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.11.1
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.1.4
+  core:
+    path: packages/core
+  # منطقة ولي الأمر (حزمة parent_area) تُضاف حزمة مسار عند إنشائها في PD-01:
+  # parent_area:
+  #   path: ../parent-dashboard
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

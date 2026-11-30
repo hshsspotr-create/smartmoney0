@@ -1,0 +1,10 @@
+# gen-l10n لحزمة core. العربية هي القالب واللغة الافتراضية.
+# لإضافة الكردية السورانية لاحقاً: أضف lib/l10n/arb/app_ckb.arb (انظر README في app/).
+arb-dir: lib/l10n/arb
+template-arb-file: app_ar.arb
+output-dir: lib/l10n/generated
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false
+preferred-supported-locales: [ar]
+required-resource-attributes: true
