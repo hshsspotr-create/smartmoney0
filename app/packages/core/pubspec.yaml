@@ -1,0 +1,32 @@
+name: core
+description: >-
+  الحزمة المشتركة لتطبيق حصّالتي: الترجمة والإعدادات العامة، ولاحقاً التخزين
+  المشفّر (FE-11) وعميل الـ API والمزامنة (FE-12) ونظام التصميم (FE-02).
+  لا تستورد أي حزمة أخرى من المشروع (ADR-000 البند 1).
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.0
+  flutter: '>=3.50.1'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  # منذ Flutter 3.47 انتقلت ترجمات Material وCupertino إلى هاتين الحزمتين.
+  material_ui: ^1.11.1
+  cupertino_ui: ^1.1.7
+  # يجب أن يوافق قيد flutter_localizations في Flutter 3.50.1.
+  intl: ^0.20.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  # الترجمة تُولَّد بـ `flutter gen-l10n` داخل هذا المجلد، والملفات المولّدة
+  # محفوظة في المستودع (lib/l10n/generated/). الفحص tool/checks يتحقق من تطابقها.
+  generate: true

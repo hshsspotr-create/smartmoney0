@@ -1,0 +1,185 @@
+# بناء iOS وقياس حجم تقريبي على macOS في GitHub Actions (ش9، FE-01). قرار المؤسس: لا Mac محلياً.
+# يُشغَّل يدوياً فقط (workflow_dispatch). دقائق macOS في المستودعات الخاصة بعشرة أضعاف دقائق Linux،
+# فلا push ولا pull_request ولا schedule. وليس فحصاً إلزامياً.
+# الشرح وطريقة التشغيل وأين النتيجة: docs/architecture/size/README.md
+#
+# ما لا يقيسه: App Thinning وحجم التنزيل الحقيقي من App Store. ذلك يحتاج توقيعاً وأرشيفاً بحساب
+# Apple Developer (ADR-001 إ19). الأرقام هنا تقريبية: Runner.app غير موقّع، دون تقليص لكل جهاز ودون FairPlay.
+name: ios-build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # يجب أن يطابق app/.flutter-version. المجموع من releases_macos.json الرسمي
+  # (storage.googleapis.com/flutter_infra_release)، للأرشيف arm64، تحقق منه tech-lead في 2026-11-30.
+  FLUTTER_VERSION: "3.50.1"
+  FLUTTER_SHA256: "872883d49965e0cc1d8e477d2d87f2f45930d13f94b34889e53783586f04c715"
+
+jobs:
+  ios-build:
+    # macos-15 مشغّل arm64. إن صار image أحدث مستقراً ومطلوباً لإصدار Xcode، يُحدَّث هنا بمراجعة tech-lead.
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Check pinned Flutter version matches app/.flutter-version
+        run: |
+          pinned="$(tr -d '[:space:]' < app/.flutter-version)"
+          if [ "$pinned" != "$FLUTTER_VERSION" ]; then
+            echo "::error::app/.flutter-version is $pinned but the workflow pins $FLUTTER_VERSION. Update FLUTTER_VERSION and FLUTTER_SHA256 together (tech-lead review)."
+            exit 1
+          fi
+
+      - name: Install Flutter (official macOS arm64 archive, checksum-verified)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o flutter.zip \
+            "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_arm64_${FLUTTER_VERSION}-stable.zip"
+          echo "${FLUTTER_SHA256}  flutter.zip" | shasum -a 256 -c -
+          unzip -q flutter.zip
+          rm flutter.zip
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Disable tool telemetry
+        run: |
+          flutter --disable-analytics
+          dart --disable-analytics
+          flutter --version
+
+      - name: Select newest stable Xcode on the image
+        run: |
+          set -euo pipefail
+          # أحدث Xcode_<رقم>.app دون beta أو RC. إن لم يوجد يبقى الافتراضي.
+          x="$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -Eiv 'beta|rc|release_candidate' \
+                | sed -E 's#.*/Xcode_([0-9.]+)\.app#\1 &#' | sort -V | tail -1 | cut -d' ' -f2- || true)"
+          if [ -n "$x" ]; then sudo xcode-select -s "$x/Contents/Developer"; fi
+          xcodebuild -version
+
+      - name: Record lockfile state before the build
+        run: |
+          {
+            for f in app/ios/Podfile.lock app/ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved; do
+              if [ -f "$f" ]; then echo "$f $(shasum -a 256 "$f" | cut -d' ' -f1)"; else echo "$f absent"; fi
+            done
+          } > "$RUNNER_TEMP/locks-before.txt"
+          cat "$RUNNER_TEMP/locks-before.txt"
+
+      - name: flutter pub get --enforce-lockfile
+        working-directory: app
+        run: flutter pub get --enforce-lockfile
+
+      - name: flutter analyze
+        working-directory: app
+        run: flutter analyze
+
+      - name: flutter build ios --release --no-codesign
+        working-directory: app
+        run: |
+          # الإعداد نفسه الذي يُنشر (ADR-000 البند 1): تعتيم Dart ورموز خارج المستودع وtree-shaking للأيقونات.
+          flutter build ios --release --no-codesign \
+            --obfuscate --split-debug-info="$RUNNER_TEMP/symbols/ios" \
+            --tree-shake-icons
+
+      - name: Post-build checks (Info.plist, privacy manifest, deployment target)
+        run: |
+          set -euo pipefail
+          app="app/build/ios/iphoneos/Runner.app"
+          [ -d "$app" ] || { echo "::error::$app not found"; exit 1; }
+          fail=0
+          if plutil -extract UIBackgroundModes raw -o - "$app/Info.plist" >/dev/null 2>&1; then
+            echo "::error::UIBackgroundModes is present in the built Info.plist"; fail=1
+          else echo "OK: no UIBackgroundModes"; fi
+          if [ -f "$app/PrivacyInfo.xcprivacy" ]; then
+            plutil -lint "$app/PrivacyInfo.xcprivacy"
+            echo "OK: PrivacyInfo.xcprivacy present"
+          else echo "::error::PrivacyInfo.xcprivacy missing from Runner.app"; fail=1; fi
+          min="$(plutil -extract MinimumOSVersion raw -o - "$app/Info.plist")"
+          if [ "$min" = "15.0" ]; then echo "OK: MinimumOSVersion=$min"
+          else echo "::error::MinimumOSVersion is $min, expected 15.0 (ADR-001 s13)"; fail=1; fi
+          exit "$fail"
+
+      - name: Approximate size report
+        run: |
+          set -euo pipefail
+          app="app/build/ios/iphoneos/Runner.app"
+          out="$RUNNER_TEMP/size"; mkdir -p "$out"
+          bytes() { find "$1" -type f -exec stat -f%z {} + | awk '{s+=$1} END {print s+0}'; }
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/Runner.zip"
+          app_b="$(bytes "$app")"
+          zip_b="$(stat -f%z "$RUNNER_TEMP/Runner.zip")"
+          appfw_b="$(bytes "$app/Frameworks/App.framework")"
+          flfw_b="$(bytes "$app/Frameworks/Flutter.framework")"
+          rm -f "$RUNNER_TEMP/Runner.zip"
+          report="$out/ios-size-approx.md"
+          {
+            echo "# iOS approximate size ($(date -u +%Y-%m-%dT%H:%MZ))"
+            echo
+            echo "**Approximate only.** Unsigned Runner.app from \`flutter build ios --release --no-codesign\`."
+            echo "No App Thinning (per-device slicing), no FairPlay encryption, no App Store compression."
+            echo "This is NOT the App Store download size used for the 15MB limit (ADR-001 s1)."
+            echo
+            echo "| item | bytes |"
+            echo "|---|---|"
+            echo "| Runner.app (uncompressed) | $app_b |"
+            echo "| Runner.app zip (ditto, deflate) | $zip_b |"
+            echo "| App.framework (Dart AOT + assets) | $appfw_b |"
+            echo "| Flutter.framework (engine) | $flfw_b |"
+            echo
+            echo "flutter: $FLUTTER_VERSION, xcode: $(xcodebuild -version | head -1), commit: $GITHUB_SHA"
+          } > "$report"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          cat "$report"
+
+      - name: Collect new or changed iOS lockfiles (to be committed by the developer)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/locks"
+          changed=0
+          for f in app/ios/Podfile.lock app/ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved; do
+            before="$(grep -F "$f " "$RUNNER_TEMP/locks-before.txt" | cut -d' ' -f2)"
+            if [ -f "$f" ]; then
+              now="$(shasum -a 256 "$f" | cut -d' ' -f1)"
+              if [ "$before" != "$now" ]; then
+                mkdir -p "$RUNNER_TEMP/locks/$(dirname "$f")"; cp "$f" "$RUNNER_TEMP/locks/$f"; changed=1
+                echo "::warning file=$f::$f was created or changed by the build. Download the ios-lockfiles artifact and commit it (TL-03)."
+              fi
+            fi
+          done
+          if [ "$changed" = 1 ]; then
+            echo "Lockfiles created or changed: see the ios-lockfiles artifact; commit them in a PR." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No iOS lockfile was created or changed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "LOCKS_CHANGED=$changed" >> "$GITHUB_ENV"
+
+      # التقرير وملفات القفل فقط. التطبيق المبني ورموز التصحيح لا تُرفع.
+      - name: Upload size report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-size-report
+          path: ${{ runner.temp }}/size/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload iOS lockfiles
+        if: env.LOCKS_CHANGED == '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-lockfiles
+          path: ${{ runner.temp }}/locks/
+          include-hidden-files: true
+          retention-days: 30

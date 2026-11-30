@@ -144,16 +144,19 @@
 | الفئة | أمثلة (القائمة غير حصرية) |
 |---|---|
 | Firebase كله | `firebase_core`، و`firebase_analytics`، و`firebase_crashlytics`، و`firebase_performance`، و`firebase_messaging`، و`firebase_remote_config`، و`firebase_auth` (ومنه Phone Auth) |
-| تقارير الأعطال من طرف ثالث | Crashlytics، وSentry، وBugsnag، وInstabug، وDatadog RUM |
-| التحليلات وقياس الإعلانات | Google Analytics، وAmplitude، وMixpanel، وSegment، وAppsFlyer، وAdjust، وBranch، وFacebook/Meta SDK |
-| الإعلانات | `google_mobile_ads`، وأي شبكة إعلانية أو وسيط إعلانات |
-| المعرّفات | `play-services-ads-identifier`، وأي حزمة تقرأ AAID أو IDFA أو IDFV أو Android ID لغرض تتبع، و`advertising_id` |
+| تقارير الأعطال من طرف ثالث | Crashlytics، وSentry، وBugsnag، وInstabug، وDatadog RUM، وNew Relic، وApp Center، وEmbrace |
+| التحليلات وقياس الإعلانات وتسجيل الجلسات | Google Analytics، وAmplitude، وMixpanel، وSegment، وAppsFlyer، وAdjust، وBranch، وFacebook/Meta SDK، وPostHog، وMicrosoft Clarity، وSmartlook، وUXCam، وAppMetrica، وFlurry، وKochava، وSingular، وBraze، وAirship، و`amplify_analytics`، وأي حزمة اسمها يحتوي `analytics` |
+| الإعلانات | `google_mobile_ads`، و`admob*`، و`gma_mediation_*`، وironSource، وUnity Ads، وAppLovin، وأي شبكة إعلانية أو وسيط إعلانات |
+| المعرّفات | `play-services-ads-identifier`، و`advertising_id`، و`android_id`، و`platform_device_id`، و`unique_identifier`، و`flutter_udid`، و`play_install_referrer`، و`app_tracking_transparency`، و`device_info_plus` (إلا بـ ADR ومراجعة privacy-officer)، وأي حزمة تقرأ AAID أو IDFA أو IDFV أو Android ID |
 | الإشعارات الدفعية | OneSignal وأمثاله (لا إشعارات في MVP أصلاً) |
-| جلب المحتوى وقت التشغيل من أطراف ثالثة | `google_fonts` (يجلب الخطوط من خوادم Google)، وأي CDN خارجي |
+| **المشتريات والدفع** (CLAUDE.md: لا مشتريات يصل إليها الطفل، ولا أموال حقيقية) | `in_app_purchase*`، و`purchases_flutter` (RevenueCat)، و`flutter_stripe`، و`pay`، وQonversion، وAdapty، و`com.android.billingclient`، وأي SDK دفع |
+| جلب المحتوى وقت التشغيل من أطراف ثالثة | `google_fonts` (يجلب الخطوط من خوادم Google)، و`cached_network_image`، وأي CDN خارجي |
+
+**المصدر الواحد للأسماء** (2026-11-30، مراجعة FE-01 م7): `docs/security/package-denylist.txt`، بأنماط لـ pub وmaven وcocoapods وnpm. الجدول أعلاه للتوضيح، والملف هو المرجع الآلي. يقرؤه كل فحص، ولا تُنسخ القائمة في الكود. يملكه tech-lead، وهو محمي بـ CODEOWNERS.
 
 **التنفيذ الآلي (المهمة TL-03):**
 - فحص في CI يُفشل البناء إذا ظهر أي اسم من قائمة المنع في `pubspec.lock` أو في تبعيات Gradle أو CocoaPods المحلولة.
-- فحص الـ manifest المدمج في Android: الأذونات المسموحة فقط `INTERNET` و`ACCESS_NETWORK_STATE`، ووجود `<uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>` (ف4).
+- فحص الـ manifest المدمج في Android: الأذونات المسموحة فقط `INTERNET` و`ACCESS_NETWORK_STATE`، والاستثناء الوحيد هو الإذن الداخلي `<applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` من androidx.core، بمستوى `signature` ومعرّفاً في التطبيق نفسه (ADR-001 إ18، بانتظار تأكيد privacy-officer)، ووجود `<uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>` (ف4).
 - فحص `PrivacyInfo.xcprivacy` وعدم وجود أطر تتبع في iOS.
 - أي حزمة جديدة تمر بمراجعة tech-lead (الصيانة، والترخيص، وهل تتصل بالشبكة، وماذا تجمع) قبل الدمج، وتُسجّل في `docs/security/dependencies.md`.
 

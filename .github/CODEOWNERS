@@ -1,0 +1,31 @@
+# ملفات التحكم في الأمان والـ CI (م1، docs/security/secrets-policy.md البند 6.5).
+# الآن (حساب واحد، القرار 13): «Require review from Code Owners» **معطّل عمداً** (السياسة البند 9.1).
+# هذا الملف يوثّق الملكية فقط، وبديل مراجعة مالك الكود هو تقرير code-reviewer في docs/reviews/
+# الذي يذكر صراحة أي تغيير في هذه المسارات (البند 9.2).
+# عند انضمام عضو ثانٍ يُفعّل الخيار ويصير هذا الملف ملزماً (البند 9.3)، ويُضاف حساب tech-lead هنا إن وُجد.
+
+/.github/                         @hshsspotr-create
+# يشمل .github/workflows/ و.github/scripts/ (changed-paths.sh) و.github/CODEOWNERS نفسه.
+/.gitleaks.toml                   @hshsspotr-create
+/.gitleaksignore                  @hshsspotr-create
+/osv-scanner.toml                 @hshsspotr-create
+/.githooks/                       @hshsspotr-create
+/scripts/security/                @hshsspotr-create
+/.gitignore                       @hshsspotr-create
+/docs/security/                   @hshsspotr-create
+# منطق الفحوص في التطبيق (بوابة الضيف وقائمة المنع والفحوص المعمارية وأداة analyzer وسكربتات البناء).
+# ت3 في المراجعة الثانية: الحماية للمجلد كاملاً لا لـ ci.sh وحده.
+/app/tool/                        @hshsspotr-create
+# المصدر الواحد لقائمة المنع (مذكور صراحة رغم أن docs/security/ يغطيه، حتى لا يُفقد عند إعادة تنظيم المجلد).
+/docs/security/package-denylist.txt @hshsspotr-create
+
+# ضوابط المنصتين في التطبيق (ت8 في المراجعة الثالثة): التوقيع وحارسه، ومنع استعادة الحالة،
+# والأذونات وإزالة AD_ID، ومنع النسخ الاحتياطي، والخلفية وبيان الخصوصية (ف4 وف5 وم3).
+/app/android/app/build.gradle.kts                                        @hshsspotr-create
+/app/android/app/src/main/kotlin/org/smartmoney/hassalati/MainActivity.kt @hshsspotr-create
+/app/android/app/src/main/AndroidManifest.xml                            @hshsspotr-create
+/app/android/app/src/debug/AndroidManifest.xml                           @hshsspotr-create
+/app/android/app/src/profile/AndroidManifest.xml                         @hshsspotr-create
+/app/android/app/src/main/res/xml/data_extraction_rules.xml              @hshsspotr-create
+/app/ios/Runner/Info.plist                                               @hshsspotr-create
+/app/ios/Runner/PrivacyInfo.xcprivacy                                    @hshsspotr-create

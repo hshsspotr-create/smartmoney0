@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+# The example file holds placeholder values only and must be committed.
+!.env.example
