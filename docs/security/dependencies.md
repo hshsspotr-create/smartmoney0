@@ -95,6 +95,8 @@
 |---|---|---|---|
 | `actions/checkout` | v6.1.0، `d23441a48e516b6c34aea4fa41551a30e30af803` | مثبّت على SHA تحقق منه tech-lead عبر `git ls-remote` | **معتمد** |
 | osv-scanner | 2.7.1 | ملف ثنائي رسمي مع SHA-256 من `osv-scanner_SHA256SUMS` (`dependencies.yml`) | **معتمد** (Apache-2.0، Google) |
+| `actions/upload-artifact` | v7.0.2، `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | مثبّت على SHA تحقق منه tech-lead في 2026-11-30 عبر `git ls-remote` وجلب الالتزام. في `ios-build.yml` فقط، لرفع تقرير الحجم وملفات القفل (لا التطبيق) | **معتمد** |
+| Flutter SDK لـ macOS arm64 | 3.50.1 | أرشيف رسمي مع SHA-256 `872883d4…c715` (`ios-build.yml`) | **معتمد** |
 | `actions/setup-node` | v7.1.0، `949feb2413d6458794dcd2491c4babbbce0c15c1` | مثبّت على SHA تحقق منه tech-lead في 2026-11-30. التغيير الكاسر في v7 خاص بـ `registry-url` ولا نستخدمه | **معتمد** |
 | gitleaks | 8.30.1 | أرشيف رسمي مع SHA-256 (`secrets-scan.yml`) | **معتمد** (MIT) |
 | Flutter SDK | 3.50.1 | أرشيف رسمي مع SHA-256 (`app.yml`) | **معتمد** |

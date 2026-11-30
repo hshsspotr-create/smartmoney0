@@ -42,7 +42,7 @@
 
 ## iOS
 
-**ينتظر جهاز Mac.** `app/tool/size/measure_ios_size.sh` يحتاج macOS وXcode و`HASSALATI_IOS_TEAM_ID` لإنتاج App Thinning Size Report. ش9 لا يُغلق كاملاً قبل `lesson-001-ios.md`، وFE-03 محجوب به (tasks-lesson-001.md).
+**ينتظر.** لا جهاز Mac، فيُقاس iOS بسير العمل اليدوي `ios-build` على GitHub Actions. التشغيل وأين النتيجة في `README.md` في هذا المجلد. والنتيجة **تقريبية** (Runner.app غير موقّع، دون App Thinning)، وتُدوَّن في `lesson-001-ios.md`. القياس الدقيق لحد 15MB ينتظر حساب Apple Developer (ADR-001 إ19). ش9 لا يُغلق كاملاً قبل ذلك، وFE-03 محجوب به (tasks-lesson-001.md).
 
 ## السجل
 
