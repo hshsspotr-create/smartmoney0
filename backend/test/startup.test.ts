@@ -96,7 +96,7 @@ describe('process crash handlers (review m7)', () => {
       assert.equal(record['msg'], 'process_crashed');
       const expectedType = { exception: 'RangeError', rejection: 'TypeError', import: 'SyntaxError' }[kind];
       assert.equal(record['errorType'], expectedType);
-      assert.equal(record['errorCode'], 'ERR_FIXTURE');
+      assert.equal(record['errorCode'], 'ERR_INVALID_STATE');
     });
   }
 });

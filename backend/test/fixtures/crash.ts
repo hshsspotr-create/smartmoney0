@@ -9,9 +9,9 @@ if (process.argv[2] === 'import') {
   // Same pattern as src/main.ts: handlers first, then a dynamic import.
   await import('./throws-on-import.js');
 } else if (process.argv[2] === 'rejection') {
-  void Promise.reject(Object.assign(new TypeError(secretish), { code: 'ERR_FIXTURE' }));
+  void Promise.reject(Object.assign(new TypeError(secretish), { code: 'ERR_INVALID_STATE' }));
 } else {
   setTimeout(() => {
-    throw Object.assign(new RangeError(secretish), { code: 'ERR_FIXTURE' });
+    throw Object.assign(new RangeError(secretish), { code: 'ERR_INVALID_STATE' });
   }, 0);
 }

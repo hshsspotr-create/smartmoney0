@@ -23,6 +23,7 @@
  */
 import { isIP } from 'node:net';
 import { constants as osConstants } from 'node:os';
+import { errorCodes as fastifyErrorCodes } from 'fastify';
 import { pino, type DestinationStream, type Logger, type LoggerOptions } from 'pino';
 import type { LogLevel } from './config.js';
 
@@ -56,21 +57,42 @@ const ERROR_TYPES: ReadonlySet<string> = new Set([
   'ConfigError',
   'OtherError',
 ]);
-// Error codes: Node errno names (closed list), Node/Fastify/project codes with
-// an ERR_ or FST_ERR_ prefix, or a PostgreSQL SQLSTATE (5 chars). Never more
-// than 4 consecutive digits, so a phone number or OTP cannot pass as a code.
-const ERRNO_NAMES: ReadonlySet<string> = new Set(Object.keys(osConstants.errno));
-const PREFIXED_CODE = /^(?:ERR|FST_ERR)_[A-Z0-9_]{1,60}$/;
-const SQLSTATE = /^[0-9][0-9A-Z]{4}$/;
-const LONG_DIGITS = /\d{5,}/;
-const FASTIFY_LISTENING = /^Server listening at https?:\/\/[\w.:[\]-]{1,100}$/;
+// Error codes come from closed lists only: Node errno names, a fixed list of
+// Node ERR_* codes, and Fastify's own FST_ERR_* codes. Any other code is
+// logged as OTHER_CODE. PostgreSQL SQLSTATE codes are added with BE-02.
+export const OTHER_CODE = 'OTHER';
+const ERRNO_NAMES: readonly string[] = Object.keys(osConstants.errno);
+const NODE_ERROR_CODES: readonly string[] = [
+  'ERR_ASSERTION',
+  'ERR_INVALID_ARG_TYPE',
+  'ERR_INVALID_ARG_VALUE',
+  'ERR_INVALID_STATE',
+  'ERR_INVALID_URL',
+  'ERR_MODULE_NOT_FOUND',
+  'ERR_OUT_OF_RANGE',
+  'ERR_STREAM_DESTROYED',
+  'ERR_STREAM_PREMATURE_CLOSE',
+  'ERR_STREAM_WRITE_AFTER_END',
+  'ERR_SOCKET_CLOSED',
+  'ERR_HTTP_HEADERS_SENT',
+  'ERR_HTTP_REQUEST_TIMEOUT',
+  'ERR_TLS_CERT_ALTNAME_INVALID',
+  'ERR_UNHANDLED_REJECTION',
+  'ERR_UNKNOWN_FILE_EXTENSION',
+];
+const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set([
+  ...ERRNO_NAMES,
+  ...NODE_ERROR_CODES,
+  ...Object.keys(fastifyErrorCodes).filter((c) => c.startsWith('FST_ERR_')),
+  OTHER_CODE,
+]);
 
 function isErrorCode(v: unknown): boolean {
-  if (typeof v !== 'string') return false;
-  if (SQLSTATE.test(v)) return true;
-  if (LONG_DIGITS.test(v)) return false;
-  return ERRNO_NAMES.has(v) || PREFIXED_CODE.test(v);
+  return typeof v === 'string' && KNOWN_ERROR_CODES.has(v);
 }
+
+const FASTIFY_LISTENING = /^Server listening at https?:\/\/[\w.:[\]-]{1,100}$/;
+
 
 // Route templates actually registered on an app (see app.ts onRoute), plus
 // "unmatched". Anything else, including a raw URL, is redacted.
@@ -127,7 +149,7 @@ export function errorFields(err: unknown): Record<string, string> {
   if (err instanceof Error) {
     out['errorType'] = ERROR_TYPES.has(err.name) ? err.name : 'OtherError';
     const code: unknown = (err as { code?: unknown }).code;
-    if (isErrorCode(code)) out['errorCode'] = code as string;
+    if (code !== undefined && code !== null) out['errorCode'] = isErrorCode(code) ? (code as string) : OTHER_CODE;
   }
   return out;
 }

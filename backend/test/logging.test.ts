@@ -82,7 +82,7 @@ function registerCarelessRoutes(app: FastifyInstance): void {
     { schema: { querystring: emptyQuery, body: bodySchema, response: { 200: okResponse, ...standardErrorResponses } } },
     (request) => {
       const err = new Error(`could not process ${request.body.email} ${request.body.phone}`);
-      (err as Error & { code: string }).code = 'ERR_TEST_BOOM';
+      (err as Error & { code: string }).code = 'ERR_INVALID_STATE';
       throw err;
     },
   );
@@ -241,7 +241,7 @@ describe('logs contain no personal or child data (b8)', () => {
   });
 
   it('logs server errors by type and code only', () => {
-    const failed = logs.records().filter((r) => r['msg'] === LOG_EVENTS.requestFailed && r['errorCode'] === 'ERR_TEST_BOOM');
+    const failed = logs.records().filter((r) => r['msg'] === LOG_EVENTS.requestFailed && r['errorCode'] === 'ERR_INVALID_STATE');
     assert.equal(failed.length, 1);
     assert.equal(failed[0]?.['errorType'], 'Error');
   });
@@ -253,7 +253,7 @@ describe('logger allowlist (unit)', () => {
     const log = createLogger('info', stream);
     log.error({ err: new Error(`nickname=${SENTINELS.nicknameLatin} phone=${SENTINELS.phone}`) });
     log.error({ err: { message: `otp ${SENTINELS.otp} email ${SENTINELS.email}` } });
-    log.warn({ err: Object.assign(new Error(SENTINELS.email), { code: 'ERR_X' }) });
+    log.warn({ err: Object.assign(new Error(SENTINELS.email), { code: 'ERR_INVALID_ARG_TYPE' }) });
     log.info({ msg: `phone ${SENTINELS.phone}` });
     log.info({ message: SENTINELS.nicknameArabic, error: new Error(SENTINELS.bodyField) });
     log.info({});
@@ -267,7 +267,7 @@ describe('logger allowlist (unit)', () => {
       assert.ok(!('err' in record));
     }
     assert.equal(records[0]?.['errorType'], 'Error');
-    assert.equal(records[2]?.['errorCode'], 'ERR_X');
+    assert.equal(records[2]?.['errorCode'], 'ERR_INVALID_ARG_TYPE');
   });
 
   it('applies a per-key value check to every allowlisted field', () => {
@@ -315,6 +315,10 @@ describe('logger allowlist (unit)', () => {
       { errorCode: 'ERR_9647701234567' },
       { errorCode: 'SARA' },
       { errorCode: 'ESARA' },
+      { errorCode: 'ERR_SARA' },
+      { errorCode: 'FST_ERR_SARA' },
+      { errorCode: '96477' },
+      { errorCode: '23505' },
     ];
     for (const fields of cases) log.info(fields, LOG_EVENTS.requestCompleted);
     for (const [i, record] of stream.records().entries()) {
@@ -325,10 +329,22 @@ describe('logger allowlist (unit)', () => {
 
     const ok = new MemoryLogStream();
     const okLog = createLogger('info', ok);
-    for (const errorCode of ['ENOENT', 'ECONNREFUSED', 'ERR_INVALID_ARG_TYPE', 'FST_ERR_REP_ALREADY_SENT', '23505', '42P01']) {
+    for (const errorCode of ['ENOENT', 'ECONNREFUSED', 'ERR_INVALID_ARG_TYPE', 'FST_ERR_REP_ALREADY_SENT', 'FST_ERR_CTP_BODY_TOO_LARGE', 'OTHER']) {
       okLog.info({ errorCode }, LOG_EVENTS.requestFailed);
     }
     assert.ok(ok.records().every((r) => r['errorCode'] !== '[redacted]'));
+  });
+
+  it('reports unknown error codes on errors as OTHER (review t10)', () => {
+    const stream = new MemoryLogStream();
+    const log = createLogger('info', stream);
+    for (const code of ['ERR_SARA', '96477', '23505', 'FST_ERR_SARA', 12345]) {
+      log.error(Object.assign(new Error('x'), { code }));
+    }
+    log.error(Object.assign(new Error('x'), { code: 'FST_ERR_REP_ALREADY_SENT' }));
+    const codes = stream.records().map((r) => r['errorCode']);
+    assert.deepEqual(codes, ['OTHER', 'OTHER', 'OTHER', 'OTHER', 'OTHER', 'FST_ERR_REP_ALREADY_SENT']);
+    assert.ok(!/SARA|96477|23505|12345/.test(stream.text));
   });
 
   it('reports custom error names as OtherError', () => {
@@ -392,13 +408,13 @@ describe('logger allowlist (unit)', () => {
   it('drops error messages and stacks, keeps type and code', () => {
     const stream = new MemoryLogStream();
     const log = createLogger('info', stream);
-    const err = Object.assign(new TypeError(`bad ${SENTINELS.phone}`), { code: 'ERR_BAD' });
+    const err = Object.assign(new TypeError(`bad ${SENTINELS.phone}`), { code: 'ERR_OUT_OF_RANGE' });
     log.error(err);
     log.error(err, `while handling ${SENTINELS.email}`);
     assertNoSentinels(stream.text);
     for (const record of stream.records()) {
       assert.equal(record['errorType'], 'TypeError');
-      assert.equal(record['errorCode'], 'ERR_BAD');
+      assert.equal(record['errorCode'], 'ERR_OUT_OF_RANGE');
     }
     const [withoutMessage, withMessage] = stream.records();
     assert.equal(withoutMessage?.['msg'], REDACTED_MESSAGE);

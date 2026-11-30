@@ -39,7 +39,7 @@ and prints only the variable NAMES if a secret is missing, empty, still a
   "Reply was already sent" warning, which carries the raw URL). Only
   allowlisted keys pass, each with its own value check (UUID, IP, closed
   method list, route templates actually registered on the app, closed list of
-  error types, strict error-code formats); a failing value becomes
+  error types, error codes from closed Node and Fastify lists, any other code logged as `OTHER`); a failing value becomes
   `[redacted]`. Only allowlisted messages pass; anything else, including a
   missing message, becomes `redacted_message`. Errors are logged by type name
   and code only, never message or stack. The route template is logged, never
