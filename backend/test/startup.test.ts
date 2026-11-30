@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import { SECRET_ENV_VARS } from '../src/config.js';
 import { TEST_ENV } from './helpers.js';
 
-const SERVER = fileURLToPath(new URL('../src/server.js', import.meta.url));
+const SERVER = fileURLToPath(new URL('../src/main.js', import.meta.url));
 
 function runServer(env: Record<string, string>) {
   return spawnSync(process.execPath, [SERVER], {
@@ -78,7 +78,7 @@ describe('server boot with complete configuration', () => {
 
 describe('process crash handlers (review m7)', () => {
   const FIXTURE = fileURLToPath(new URL('./fixtures/crash.js', import.meta.url));
-  for (const kind of ['exception', 'rejection']) {
+  for (const kind of ['exception', 'rejection', 'import']) {
     it(`logs only type and code on an unhandled ${kind}, then exits 1`, () => {
       const result = spawnSync(process.execPath, [FIXTURE, kind], {
         env: { PATH: process.env['PATH'] ?? '' },
@@ -94,8 +94,9 @@ describe('process crash handlers (review m7)', () => {
       const record = JSON.parse(result.stdout.trim()) as Record<string, unknown>;
       assert.equal(record['level'], 'fatal');
       assert.equal(record['msg'], 'process_crashed');
-      assert.equal(record['errorType'], kind === 'rejection' ? 'TypeError' : 'RangeError');
-      assert.equal(record['errorCode'], 'E_FIXTURE');
+      const expectedType = { exception: 'RangeError', rejection: 'TypeError', import: 'SyntaxError' }[kind];
+      assert.equal(record['errorType'], expectedType);
+      assert.equal(record['errorCode'], 'ERR_FIXTURE');
     });
   }
 });

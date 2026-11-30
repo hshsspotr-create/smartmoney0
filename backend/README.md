@@ -38,14 +38,18 @@ and prints only the variable NAMES if a secret is missing, empty, still a
   can never promote `err.message` into `msg` (this covered Fastify's own
   "Reply was already sent" warning, which carries the raw URL). Only
   allowlisted keys pass, each with its own value check (UUID, IP, closed
-  method list, route-template pattern...); a failing value becomes
+  method list, route templates actually registered on the app, closed list of
+  error types, strict error-code formats); a failing value becomes
   `[redacted]`. Only allowlisted messages pass; anything else, including a
   missing message, becomes `redacted_message`. Errors are logged by type name
   and code only, never message or stack. The route template is logged, never
-  the raw URL or query string. Child-logger bindings are filtered too.
+  the raw URL or query string. Bindings passed to `child()` and
+  `setBindings()` (including `request.log.setBindings`) are filtered too.
 - **Crashes**: `uncaughtException` and `unhandledRejection` are logged as
   `process_crashed` with error type and code only, then the process exits 1
-  (no raw stack on stderr).
+  (no raw stack on stderr). The entry point is `src/main.ts`: it installs the
+  handlers first and loads `server.ts` with a dynamic import, so import-time
+  errors are covered too.
 - **No unvalidated bodies**: only POST/PUT/PATCH may carry a body (and must
   declare a closed schema). A body on GET/HEAD/DELETE/OPTIONS is rejected with
   400 before parsing.

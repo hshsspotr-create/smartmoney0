@@ -22,6 +22,7 @@
  * (e.g. /v1/children/:id), never the raw URL.
  */
 import { isIP } from 'node:net';
+import { constants as osConstants } from 'node:os';
 import { pino, type DestinationStream, type Logger, type LoggerOptions } from 'pino';
 import type { LogLevel } from './config.js';
 
@@ -42,13 +43,42 @@ export const REDACTED_VALUE = '[redacted]';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HTTP_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 const APP_ENV_VALUES: ReadonlySet<string> = new Set(['development', 'test', 'staging', 'production']);
-// Route templates only: every literal segment starts with a letter, so a raw
-// identifier, phone number or OTP (digits) can never pass as a "route".
-const ROUTE_TEMPLATE = /^(unmatched|\/v1(\/(?:[a-z][a-z0-9-]{0,40}|:[a-zA-Z][a-zA-Z0-9]{0,40}))*)$/;
-const HOSTNAME = /^(localhost|[a-z][a-z0-9.-]{0,100})$/;
-const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
-const ERROR_TYPE = /^[A-Za-z]{1,64}$/;
+const ERROR_TYPES: ReadonlySet<string> = new Set([
+  'Error',
+  'TypeError',
+  'RangeError',
+  'SyntaxError',
+  'ReferenceError',
+  'EvalError',
+  'URIError',
+  'AggregateError',
+  'FastifyError',
+  'ConfigError',
+  'OtherError',
+]);
+// Error codes: Node errno names (closed list), Node/Fastify/project codes with
+// an ERR_ or FST_ERR_ prefix, or a PostgreSQL SQLSTATE (5 chars). Never more
+// than 4 consecutive digits, so a phone number or OTP cannot pass as a code.
+const ERRNO_NAMES: ReadonlySet<string> = new Set(Object.keys(osConstants.errno));
+const PREFIXED_CODE = /^(?:ERR|FST_ERR)_[A-Z0-9_]{1,60}$/;
+const SQLSTATE = /^[0-9][0-9A-Z]{4}$/;
+const LONG_DIGITS = /\d{5,}/;
 const FASTIFY_LISTENING = /^Server listening at https?:\/\/[\w.:[\]-]{1,100}$/;
+
+function isErrorCode(v: unknown): boolean {
+  if (typeof v !== 'string') return false;
+  if (SQLSTATE.test(v)) return true;
+  if (LONG_DIGITS.test(v)) return false;
+  return ERRNO_NAMES.has(v) || PREFIXED_CODE.test(v);
+}
+
+// Route templates actually registered on an app (see app.ts onRoute), plus
+// "unmatched". Anything else, including a raw URL, is redacted.
+const registeredRouteTemplates = new Set<string>(['unmatched']);
+
+export function registerRouteTemplate(url: string): void {
+  registeredRouteTemplates.add(url);
+}
 
 type Primitive = string | number | boolean;
 type Check = (value: unknown) => boolean;
@@ -61,15 +91,13 @@ const isInt = (min: number, max: number): Check => (v) =>
 const FIELD_CHECKS: ReadonlyMap<string, Check> = new Map<string, Check>([
   ['reqId', isString(UUID)],
   ['method', (v) => typeof v === 'string' && HTTP_METHODS.has(v)],
-  ['route', isString(ROUTE_TEMPLATE)],
+  ['route', (v) => typeof v === 'string' && registeredRouteTemplates.has(v)],
   ['statusCode', isInt(100, 599)],
   ['responseTimeMs', isInt(0, 3_600_000)],
   ['ip', (v) => typeof v === 'string' && isIP(v) !== 0],
-  ['errorType', isString(ERROR_TYPE)],
-  ['errorCode', isString(ERROR_CODE)],
+  ['errorType', (v) => typeof v === 'string' && ERROR_TYPES.has(v)],
+  ['errorCode', isErrorCode],
   ['appEnv', (v) => typeof v === 'string' && APP_ENV_VALUES.has(v)],
-  ['host', (v) => typeof v === 'string' && (isIP(v) !== 0 || HOSTNAME.test(v))],
-  ['port', isInt(0, 65535)],
 ]);
 
 export const ALLOWED_LOG_FIELDS: ReadonlySet<string> = new Set(FIELD_CHECKS.keys());
@@ -97,9 +125,9 @@ export function filterLogFields(input: Record<string, unknown>): Record<string, 
 export function errorFields(err: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (err instanceof Error) {
-    if (ERROR_TYPE.test(err.name)) out['errorType'] = err.name;
+    out['errorType'] = ERROR_TYPES.has(err.name) ? err.name : 'OtherError';
     const code: unknown = (err as { code?: unknown }).code;
-    if (typeof code === 'string' && ERROR_CODE.test(code)) out['errorCode'] = code;
+    if (isErrorCode(code)) out['errorCode'] = code as string;
   }
   return out;
 }
@@ -161,7 +189,7 @@ export function createLogger(level: LogLevel, destination?: DestinationStream): 
     destination === undefined ? pino(loggerOptions(level)) : pino(loggerOptions(level), destination);
 
   // Pino applies formatters.bindings to the root logger only, not to child()
-  // bindings. Child loggers inherit from the instance they were created from,
+  // or setBindings() bindings. Child loggers inherit from the instance they were created from,
   // so patching child() here filters the bindings of every descendant
   // (including Fastify's per-request loggers). Child options are reduced to
   // `level`: formatters, serializers, redact or msgPrefix could bypass the
@@ -173,5 +201,18 @@ export function createLogger(level: LogLevel, destination?: DestinationStream): 
     return proto.child.call(this, filterLogFields(bindings), level === undefined ? undefined : { level });
   };
   Object.defineProperty(logger, 'child', { value: sanitizedChild, writable: false, configurable: false });
+
+  // setBindings() on any descendant (e.g. request.log) would otherwise attach
+  // unfiltered values to every later line of that logger (review j1).
+  type SetBindingsFn = (this: Logger, bindings: Record<string, unknown>) => void;
+  const protoSetBindings = (Object.getPrototypeOf(logger) as { setBindings: SetBindingsFn }).setBindings;
+  const sanitizedSetBindings: SetBindingsFn = function (bindings) {
+    protoSetBindings.call(this, filterLogFields(bindings));
+  };
+  Object.defineProperty(logger, 'setBindings', {
+    value: sanitizedSetBindings,
+    writable: false,
+    configurable: false,
+  });
   return logger;
 }

@@ -8,7 +8,7 @@ import Fastify, {
 } from 'fastify';
 import type { DestinationStream } from 'pino';
 import type { Config } from './config.js';
-import { LOG_EVENTS, createLogger, errorFields } from './logger.js';
+import { LOG_EVENTS, createLogger, errorFields, registerRouteTemplate } from './logger.js';
 import { METHODS_WITH_BODY, routeSchemaProblems } from './route-policy.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { errorBody, type ErrorCode } from './schemas/common.js';
@@ -92,6 +92,7 @@ export function buildApp(config: Config, options: BuildAppOptions = {}): Fastify
     if (problems.length > 0) {
       throw new Error(`Route ${String(route.method)} ${route.url} violates schema policy: ${problems.join('; ')}`);
     }
+    registerRouteTemplate(route.url);
     const methods = Array.isArray(route.method) ? route.method : [route.method];
     for (const method of methods) {
       routes.push({ method: String(method).toUpperCase(), url: route.url, schema: route.schema });

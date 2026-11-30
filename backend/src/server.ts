@@ -1,15 +1,12 @@
 /**
- * Process entry point. Refuses to start if configuration is incomplete
+ * Server bootstrap, loaded by main.ts AFTER the process crash handlers are
+ * installed. Do not run this file directly. Refuses to start if configuration is incomplete
  * (missing secrets have no defaults). Startup errors print variable NAMES
  * only, never values.
  */
 import { buildApp } from './app.js';
 import { ConfigError, loadConfig, type Config } from './config.js';
-import { LOG_EVENTS, createLogger, errorFields } from './logger.js';
-import { installProcessHandlers } from './process-handlers.js';
-
-// Installed first, so even a crash during startup never prints a raw stack.
-installProcessHandlers(createLogger('info'));
+import { LOG_EVENTS, errorFields } from './logger.js';
 
 async function main(): Promise<void> {
   let config: Config;

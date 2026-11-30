@@ -14,8 +14,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "npm run clean && tsc -p tsconfig.json && node --test --test-reporter=spec \"dist/test/**/*.test.js\"",
-    "start": "node dist/src/server.js",
-    "dev": "npm run build && node --env-file=.env dist/src/server.js",
+    "start": "node dist/src/main.js",
+    "dev": "npm run build && node --env-file=.env dist/src/main.js",
     "ci": "npm run lint && npm run typecheck && npm run build && npm test"
   },
   "dependencies": {

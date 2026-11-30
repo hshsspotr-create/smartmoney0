@@ -6,7 +6,8 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
-import { ALLOWED_LOG_FIELDS, LOG_EVENTS, REDACTED_MESSAGE, createLogger } from '../src/logger.js';
+import type { Logger } from 'pino';
+import { ALLOWED_LOG_FIELDS, LOG_EVENTS, REDACTED_MESSAGE, createLogger, registerRouteTemplate } from '../src/logger.js';
 import { standardErrorResponses } from '../src/schemas/common.js';
 import { MemoryLogStream, buildTestApp, testConfig } from './helpers.js';
 
@@ -45,6 +46,7 @@ function registerCarelessRoutes(app: FastifyInstance): void {
     { schema: { querystring: emptyQuery, body: bodySchema, response: { 200: okResponse, ...standardErrorResponses } } },
     (request) => {
       const b = request.body;
+      (request.log as unknown as Logger).setBindings({ nickname: b.nickname, phone: b.phone, email: b.email, otp: b.otp });
       request.log.info({ body: b, phone: b.phone, email: b.email, otp: b.otp, nickname: b.nickname }, 'careless');
       request.log.info(`phone=${b.phone} otp=${b.otp}`);
       request.log.warn('nickname %s', b.nickname);
@@ -80,7 +82,7 @@ function registerCarelessRoutes(app: FastifyInstance): void {
     { schema: { querystring: emptyQuery, body: bodySchema, response: { 200: okResponse, ...standardErrorResponses } } },
     (request) => {
       const err = new Error(`could not process ${request.body.email} ${request.body.phone}`);
-      (err as Error & { code: string }).code = 'E_TEST_BOOM';
+      (err as Error & { code: string }).code = 'ERR_TEST_BOOM';
       throw err;
     },
   );
@@ -218,6 +220,19 @@ describe('logs contain no personal or child data (b8)', () => {
     );
   });
 
+  it('request.log.setBindings does not leak into request_completed (review j1)', () => {
+    const careless = logs
+      .records()
+      .filter((r) => r['route'] === '/v1/test/careless' && r['msg'] === LOG_EVENTS.requestCompleted && typeof r['statusCode'] === 'number');
+    assert.ok(careless.length > 0);
+    for (const record of careless) {
+      assert.deepEqual(
+        Object.keys(record).filter((k) => !BASE_KEYS.has(k)).sort(),
+        ['ip', 'method', 'reqId', 'responseTimeMs', 'route', 'statusCode'],
+      );
+    }
+  });
+
   it('logs the double-send warning without its message (review c1)', () => {
     const warning = logs.records().find((r) => r['errorCode'] === 'FST_ERR_REP_ALREADY_SENT');
     assert.ok(warning, 'expected the Fastify double-send warning to be logged');
@@ -226,7 +241,7 @@ describe('logs contain no personal or child data (b8)', () => {
   });
 
   it('logs server errors by type and code only', () => {
-    const failed = logs.records().filter((r) => r['msg'] === LOG_EVENTS.requestFailed && r['errorCode'] === 'E_TEST_BOOM');
+    const failed = logs.records().filter((r) => r['msg'] === LOG_EVENTS.requestFailed && r['errorCode'] === 'ERR_TEST_BOOM');
     assert.equal(failed.length, 1);
     assert.equal(failed[0]?.['errorType'], 'Error');
   });
@@ -238,7 +253,7 @@ describe('logger allowlist (unit)', () => {
     const log = createLogger('info', stream);
     log.error({ err: new Error(`nickname=${SENTINELS.nicknameLatin} phone=${SENTINELS.phone}`) });
     log.error({ err: { message: `otp ${SENTINELS.otp} email ${SENTINELS.email}` } });
-    log.warn({ err: Object.assign(new Error(SENTINELS.email), { code: 'E_X' }) });
+    log.warn({ err: Object.assign(new Error(SENTINELS.email), { code: 'ERR_X' }) });
     log.info({ msg: `phone ${SENTINELS.phone}` });
     log.info({ message: SENTINELS.nicknameArabic, error: new Error(SENTINELS.bodyField) });
     log.info({});
@@ -252,7 +267,7 @@ describe('logger allowlist (unit)', () => {
       assert.ok(!('err' in record));
     }
     assert.equal(records[0]?.['errorType'], 'Error');
-    assert.equal(records[2]?.['errorCode'], 'E_X');
+    assert.equal(records[2]?.['errorCode'], 'ERR_X');
   });
 
   it('applies a per-key value check to every allowlisted field', () => {
@@ -272,18 +287,72 @@ describe('logger allowlist (unit)', () => {
       },
       LOG_EVENTS.requestCompleted,
     );
+    registerRouteTemplate('/v1/children/:childId');
     log.info(
       { reqId: '0b9f1c2e-3d4a-4b5c-8d6e-7f8091a2b3c4', ip: '::1', route: '/v1/children/:childId', method: 'GET', statusCode: 200 },
       LOG_EVENTS.requestCompleted,
     );
     assertNoSentinels(stream.text);
     const [bad, good] = stream.records();
-    for (const key of ['reqId', 'ip', 'route', 'method', 'host', 'appEnv', 'statusCode', 'port']) {
+    for (const key of ['reqId', 'ip', 'route', 'method', 'appEnv', 'statusCode', 'errorCode']) {
       assert.equal(bad?.[key], '[redacted]', key);
     }
+    // host and port are not allowlisted at all.
+    assert.ok(!('host' in (bad ?? {})) && !('port' in (bad ?? {})));
     assert.equal(good?.['ip'], '::1');
     assert.equal(good['route'], '/v1/children/:childId');
     assert.equal(good['statusCode'], 200);
+  });
+
+  it('accepts only registered route templates, closed error types and strict error codes (review t1)', () => {
+    const stream = new MemoryLogStream();
+    const log = createLogger('info', stream);
+    const cases: Record<string, unknown>[] = [
+      { route: '/v1/children/sara' },
+      { route: '/v1/sara' },
+      { errorType: 'Sara' },
+      { errorCode: 'A9647701234567' },
+      { errorCode: 'ERR_9647701234567' },
+      { errorCode: 'SARA' },
+      { errorCode: 'ESARA' },
+    ];
+    for (const fields of cases) log.info(fields, LOG_EVENTS.requestCompleted);
+    for (const [i, record] of stream.records().entries()) {
+      const key = Object.keys(cases[i] ?? {})[0] ?? '';
+      assert.equal(record[key], '[redacted]', JSON.stringify(cases[i]));
+    }
+    assert.ok(!/sara|9647701234567/i.test(stream.text));
+
+    const ok = new MemoryLogStream();
+    const okLog = createLogger('info', ok);
+    for (const errorCode of ['ENOENT', 'ECONNREFUSED', 'ERR_INVALID_ARG_TYPE', 'FST_ERR_REP_ALREADY_SENT', '23505', '42P01']) {
+      okLog.info({ errorCode }, LOG_EVENTS.requestFailed);
+    }
+    assert.ok(ok.records().every((r) => r['errorCode'] !== '[redacted]'));
+  });
+
+  it('reports custom error names as OtherError', () => {
+    const stream = new MemoryLogStream();
+    const log = createLogger('info', stream);
+    class SaraError extends Error {
+      override name = 'Sara';
+    }
+    log.error(new SaraError('x'));
+    assert.equal(stream.records()[0]?.['errorType'], 'OtherError');
+    assert.ok(!stream.text.includes('Sara'));
+  });
+
+  it('filters setBindings on root and child loggers (review j1)', () => {
+    const stream = new MemoryLogStream();
+    const root = createLogger('info', stream);
+    const child = root.child({});
+    const grandchild = child.child({});
+    for (const log of [root, child, grandchild]) {
+      log.setBindings({ nickname: SENTINELS.nicknameLatin, phone: SENTINELS.phone, reqId: SENTINELS.otp });
+      log.info(LOG_EVENTS.requestCompleted);
+    }
+    assertNoSentinels(stream.text);
+    assert.equal(stream.records().length, 3);
   });
 
   it('drops keys and nested objects outside the allowlist', () => {
@@ -323,13 +392,13 @@ describe('logger allowlist (unit)', () => {
   it('drops error messages and stacks, keeps type and code', () => {
     const stream = new MemoryLogStream();
     const log = createLogger('info', stream);
-    const err = Object.assign(new TypeError(`bad ${SENTINELS.phone}`), { code: 'E_BAD' });
+    const err = Object.assign(new TypeError(`bad ${SENTINELS.phone}`), { code: 'ERR_BAD' });
     log.error(err);
     log.error(err, `while handling ${SENTINELS.email}`);
     assertNoSentinels(stream.text);
     for (const record of stream.records()) {
       assert.equal(record['errorType'], 'TypeError');
-      assert.equal(record['errorCode'], 'E_BAD');
+      assert.equal(record['errorCode'], 'ERR_BAD');
     }
     const [withoutMessage, withMessage] = stream.records();
     assert.equal(withoutMessage?.['msg'], REDACTED_MESSAGE);
