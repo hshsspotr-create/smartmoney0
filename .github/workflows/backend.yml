@@ -42,6 +42,15 @@ jobs:
           AFTER_SHA: ${{ github.sha }}
         run: .github/scripts/changed-paths.sh '^(backend/|\.github/workflows/backend\.yml$|\.github/scripts/)'
 
+      # يعمل دائماً، دون شرط المسار (Q1): قائمة المنع على كل package-lock.json ملتزم، مع اختبار الانحدار.
+      # يكفيه Node المثبّت مسبقاً على المشغّل (18 فما فوق، دون تبعيات)، فيأتي قبل setup-node المشروط.
+      - name: npm denylist (docs/security/package-denylist.txt) on committed lockfiles
+        working-directory: .
+        run: |
+          node --version
+          node scripts/security/test-npm-denylist.mjs
+          node scripts/security/check-npm-denylist.mjs
+
       # SHA تحقق منه tech-lead في 2026-11-30 عبر git ls-remote على github.com/actions/setup-node
       # (الوسم v7.1.0 خفيف ويشير إلى الالتزام مباشرة). أي ترقية تمر بمراجعة tech-lead.
       - name: Setup Node.js (version from backend/.nvmrc)

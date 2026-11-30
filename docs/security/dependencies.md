@@ -2,11 +2,11 @@
 
 | البند | القيمة |
 |---|---|
-| الحالة | **سارية جزئياً** (tech-lead). معايير المراجعة والسجل معتمدان. فحوص CI الآلية ناقصة، وتفصيلها في البند 6 |
+| الحالة | **سارية** (tech-lead). معايير المراجعة والسجل وفحوص CI منفّذة لـ pub وmaven وnpm وosv. يبقى مفتوحاً فحص أطر iOS عبر SPM فقط (البند 6) |
 | التاريخ | 2026-11-30 |
 | المالك | tech-lead |
 | المراجع | `docs/architecture/adr-000-stack.md` البند 6 (قائمة المنع)، و`tasks-lesson-001.md` (TL-03)، و`docs/reviews/2026-11-29-foundation-be01-tl02.md` (م4) |
-| يحجب | FE-01 وBE-01. رُفع الحجب عن الحزم المسجّلة في البند 4، وما بقي من TL-03 مذكور في البند 6 |
+| يحجب | FE-01 وBE-01: **رُفع الحجب**. وما بقي (SPM في iOS) لا يحجب الدمج، ويحجب أول بناء iOS للتجريبي |
 
 > لا تدخل حزمة إلى `app/` أو `parent-dashboard/` أو `backend/` قبل تسجيلها هنا باعتماد tech-lead. وهذا يشمل الحزم الانتقالية الجديدة التي تظهر في ملف القفل. وتغيير الإصدار الرئيسي (major) لحزمة معتمدة يُعامل كحزمة جديدة.
 
@@ -114,14 +114,17 @@
   - مكتبات `pg` و`node-pg-migrate` و`pg-boss` وعميل KMS، المطلوبة في BE-02 وما بعدها، تُقترح بطلب دمج يُراجع قبل الاستخدام.
   - لا `postinstall`.
 
-## 6. ما بقي من TL-03 (مفتوح)
+## 6. حالة TL-03 (آخر تحديث 2026-11-30)
 
 | البند | الحالة |
 |---|---|
-| قائمة المنع: مصدر واحد | **منفّذ**: `docs/security/package-denylist.txt` (82 نمط pub، و38 maven، و38 cocoapods، و11 npm). فحصتُها على القفلين الحاليين: صفر تطابق مع الحزم المعتمدة، وكل أسماء م7 في مراجعة FE-01 تُمنع |
-| فحص قائمة المنع في `pubspec.lock` | **منفّذ** في حزمة الأدوات `app/tool` (`hassalati_tool`) (FE-01)، ويعمل في `app.yml`. **على frontend-dev:** أن يقرأ الفحص الأنماط من `docs/security/package-denylist.txt` بدل القائمة المضمّنة في `app/tool/lib/checks/architecture_checks.dart` (م7، نُفّذ)، وأن يطابق الاسم كاملاً دون حساسية لحالة الأحرف |
-| فحص الـ manifest المدمج في Android (الأذونات وإزالة AD_ID) | **منفّذ** في `app/tool/bin/check_android_manifest.dart`، ويعمل في `app.yml` عبر `ci.sh --android` |
-| `npm audit` على كل طلب دمج للخادم | **منفّذ** في `backend.yml` (`--audit-level=high`) |
-| فحص قائمة المنع في تبعيات Gradle وCocoaPods المحلولة | **مفتوح**. Gradle: على frontend-dev تفعيل dependency locking (`dependencyLocking { lockAllConfigurations() }` و`./gradlew dependencies --write-locks`)، والتزام `gradle.lockfile`، ثم يقرؤه الفحص مع قائمة المنع (أنماط maven)، ويفحصه osv-scanner تلقائياً. CocoaPods: التزام `ios/Podfile.lock` بعد أول `pod install`، ويُفحص بأنماط cocoapods. فحص iOS الكامل يحتاج مشغّل macOS |
-| فحص `PrivacyInfo.xcprivacy` وأطر التتبع في iOS | **مفتوح** (مع بناء iOS) |
-| `osv-scanner` على كل ملفات القفل في كل طلب دمج وأسبوعياً | **منفّذ** في `.github/workflows/dependencies.yml` (osv-scanner 2.7.1، مع تحقق SHA-256، وissue عند فشل الفحص الأسبوعي أو إلغائه). **لم يُشغّل محلياً:** البيئة تمنع الوصول إلى `api.osv.dev`، فأول نتيجة فعلية ستكون في CI. والقفل `app/packages/core/pubspec.lock` غير ملتزم، وتبعياته محلولة ضمن `app/pubspec.lock` |
+| قائمة المنع: مصدر واحد | **منفّذ**: `docs/security/package-denylist.txt` (82 نمط pub، و38 maven، و38 cocoapods، و11 npm). كل الفحوص تقرؤها بالقواعد نفسها: الاسم كاملاً، ودون حساسية لحالة الأحرف، وأي سطر بصيغة خاطئة يُفشل الفحص |
+| قائمة المنع على `pubspec.lock` (app وcore وapp/tool وparent-dashboard) | **منفّذ** في `app/tool` (`hassalati_tool`)، ويقرأ `package-denylist.txt`. يعمل في `app.yml` |
+| قائمة المنع على `gradle.lockfile` (أنماط maven) | **منفّذ ويعمل**: `app/android/app/gradle.lockfile` ملتزم، ويفحصه `app/tool`. ورفض qa-tester `play-services-ads` فيه (`docs/qa/2026-11-30-foundation.md` الحالة A18) |
+| قائمة المنع على `Podfile.lock` (أنماط cocoapods) | **منفّذ في الفحص، وينتظر الملف**. `app/tool` يفحص `ios/Podfile.lock` إن وُجد. لا `Podfile.lock` بعد: يظهر عند أول تشغيل لـ `ios-build` يُنشئه، ويرفعه artifact ليلتزمه frontend-dev |
+| قائمة المنع على `package-lock.json` (أنماط npm) | **منفّذ (أُغلق Q1، 2026-11-30)**: `scripts/security/check-npm-denylist.mjs` (Node دون تبعيات) يفحص كل `package-lock.json` و`npm-shrinkwrap.json` ملتزم: كل مفاتيح `packages` ومنها المتداخلة والنطاقات، والحقل `name` للأسماء المستعارة، وتبعيات الجذر المعلنة، وشجرة lockfileVersion 1. يعمل **دائماً** في المهمة الإلزامية `backend-ci`، دون شرط المسار، مع اختبار الانحدار `test-npm-denylist.mjs` (40 حالة). وحالة qa-tester نفسها، أي إضافة `@sentry/node` إلى نسخة من القفل، تُرفض الآن بذكر سطر القاعدة (185) |
+| فحص الـ manifest المدمج في Android (الأذونات وإزالة AD_ID) | **منفّذ** في `app/tool/bin/check_android_manifest.dart`، ويعمل في `app.yml` عبر `ci.sh --android`. والاستثناء الوحيد ADR-001 إ18 |
+| `npm audit` على الخادم | **منفّذ** في `backend.yml` (`--audit-level=high`) |
+| `osv-scanner` على كل ملفات القفل في كل طلب دمج وأسبوعياً | **منفّذ** في `.github/workflows/dependencies.yml` (osv-scanner 2.7.1 مع تحقق SHA-256، وissue عند فشل الفحص الأسبوعي أو إلغائه). **أول تشغيل فعلي في 2026-11-30**، شغّله qa-tester بالأمر نفسه الذي في الـ workflow بعد إتاحة `api.osv.dev`: **0 ثغرات** على الأقفال الملتزمة الخمسة، **314 حزمة** (gradle 58، وcore 31، وapp 41، وapp/tool 38، وnpm 146) (`docs/qa/2026-11-30-foundation.md` الحالة D1). `app/packages/core/pubspec.lock` **ملتزم** ويُفحص |
+| فحص `PrivacyInfo.xcprivacy` وغياب `UIBackgroundModes` في iOS | **منفّذ في `ios-build.yml`** (يدوي، على Runner.app المبني). والفحص في المصدر في `app/tool`. ولم يُشغّل بعد على GitHub |
+| أطر التتبع في iOS (CocoaPods أو Swift Package Manager) | **مفتوح جزئياً**: أنماط cocoapods جاهزة، وتُطبّق عند وجود `Podfile.lock`. أما `Package.resolved` (SPM) فلا يفحصه شيء بعد. **المالك:** tech-lead مع frontend-dev، **الموعد:** قبل أول بناء iOS للتجريبي |
