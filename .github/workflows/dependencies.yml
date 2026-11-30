@@ -1,0 +1,87 @@
+# فحص ثغرات التبعيات (TL-03). السياسة: docs/security/dependencies.md
+# osv-scanner على كل ملفات القفل الملتزمة: pubspec.lock (التطبيق وcore وأدوات app/tool)، وpackage-lock.json،
+# وgradle.lockfile وPodfile.lock عند وجودهما. على كل طلب دمج يمس ملف قفل، وأسبوعياً (لأن الثغرات تُكتشف لاحقاً).
+# أي ثغرة تُفشل الفحص. الاستثناء الوحيد في osv-scanner.toml بسبب ومهلة (ignoreUntil)، ويملكه tech-lead (CODEOWNERS).
+# المهمة "osv-scan" يجب أن تكون فحصاً إلزامياً في حماية main.
+name: dependencies
+
+on:
+  pull_request:
+    paths:
+      - "**/pubspec.lock"
+      - "**/pubspec.yaml"
+      - "**/package-lock.json"
+      - "**/package.json"
+      - "**/gradle.lockfile"
+      - "**/Podfile.lock"
+      - "osv-scanner.toml"
+      - ".github/workflows/dependencies.yml"
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependencies-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # المجموع من osv-scanner_SHA256SUMS الرسمي للإصدار v2.7.1 (تحقق منه tech-lead في 2026-11-30).
+  OSV_VERSION: "2.7.1"
+  OSV_SHA256: "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+
+jobs:
+  osv-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install osv-scanner (pinned, checksum-verified)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSfL -o "$RUNNER_TEMP/bin/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SHA256}  $RUNNER_TEMP/bin/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bin/osv-scanner"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Scan committed lockfiles
+        run: |
+          set -euo pipefail
+          args=()
+          while IFS= read -r -d '' f; do args+=(--lockfile "$f"); done < <(
+            git ls-files -z -- '*pubspec.lock' '*package-lock.json' '*gradle.lockfile' '*Podfile.lock')
+          if [ "${#args[@]}" -eq 0 ]; then echo "::error::no lockfiles found"; exit 1; fi
+          echo "lockfiles: ${args[*]}"
+          cfg=()
+          [ -f osv-scanner.toml ] && cfg=(--config osv-scanner.toml)
+          osv-scanner scan source "${cfg[@]}" "${args[@]}"
+
+  notify-weekly-failure:
+    needs: osv-scan
+    if: (failure() || cancelled()) && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RESULT: ${{ needs.osv-scan.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --repo "$REPO" \
+            --title "Weekly dependency vulnerability scan did not pass (${RESULT})" \
+            --body "Run: ${RUN_URL}
+          Fix deadlines (docs/security/dependencies.md section 3): critical 7 days, high 30 days."

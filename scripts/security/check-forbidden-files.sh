@@ -5,24 +5,39 @@
 #   check-forbidden-files.sh --tracked       كل الملفات المتتبعة حالياً (CI)
 #   check-forbidden-files.sh --history       كل ملف ظهر في أي التزام على أي فرع (الفحص الأسبوعي)
 # السياسة: docs/security/secrets-policy.md
+# الاختبار: scripts/security/test-check-forbidden-files.sh
+#
+# الأسماء تُقرأ مفصولة بـ NUL ومع core.quotePath=false، فلا يحيطها git بعلامات اقتباس
+# (الأسماء العربية أو التي فيها " أو tab أو سطر جديد). والمطابقة غير حساسة لحالة الأحرف.
 set -euo pipefail
 
-FORBIDDEN_REGEX='(^|/)(\.env(\.[^/]*)?|key\.properties|google-services\.json|GoogleService-Info\.plist|credentials\.json|[^/]*service[-_]account[^/]*\.json|id_rsa|id_ed25519|[^/]*\.tfstate(\.backup)?)$|\.(jks|keystore|p12|pfx|p8|pem|key|mobileprovision|provisionprofile)$'
+# يجب أن يغطي على الأقل كل قسم الأسرار في .gitignore.
+FORBIDDEN_REGEX='(^|/)secrets/|(^|/)(\.env(\.[^/]*)?|[^/]*\.env|key\.properties|google-services\.json|googleservice-info\.plist|credentials\.json|[^/]*service[-_]account[^/]*\.json|id_rsa|id_ed25519|id_ecdsa|[^/]*\.tfstate(\.[^/]*)?)$|\.(jks|keystore|p12|pfx|p8|pem|key|mobileprovision|provisionprofile)$'
 # مسموح: ملفات القوالب ذات العناصر النائبة فقط.
 ALLOWED_REGEX='(^|/)\.env\.example$'
 
 mode="${1:---staged}"
-case "$mode" in
-  --staged)  files=$(git diff --cached --name-only --diff-filter=ACMR) ;;
-  --tracked) files=$(git ls-files) ;;
-  --history) files=$(git log --all --pretty=format: --name-only | sort -u) ;;
-  *) echo "usage: $0 [--staged|--tracked|--history]" >&2; exit 2 ;;
-esac
+g() { git -c core.quotePath=false "$@"; }
 
-bad=$(printf '%s\n' "$files" | grep -E "$FORBIDDEN_REGEX" | grep -Ev "$ALLOWED_REGEX" || true)
+list_files() {
+  case "$mode" in
+    --staged)  g diff --cached --name-only -z --diff-filter=ACMRT ;;
+    --tracked) g ls-files -z ;;
+    # أسماء الملفات من كل التزام في كل الفروع، بما فيها الجانب الجديد من إعادة التسمية.
+    --history) g log --all -z --pretty=format: --name-only --no-renames | tr -s '\0' ;;
+    *) echo "usage: $0 [--staged|--tracked|--history]" >&2; exit 2 ;;
+  esac
+}
+
+# NUL بين الأسماء طوال الأنبوب. grep -z يعامل كل اسم كسجل مستقل.
+bad=$(list_files | { grep -zEi -- "$FORBIDDEN_REGEX" || true; } \
+                 | { grep -zEvi -- "$ALLOWED_REGEX" || true; } \
+                 | sort -zu | tr '\0' '\n')
+
 if [ -n "$bad" ]; then
   echo "ERROR: forbidden secret/key files detected ($mode):" >&2
-  printf '%s\n' "$bad" | sed 's/^/  /' >&2
+  # printf %q يُظهر الأسماء غير المرئية (tab، سطر جديد) بوضوح دون تنفيذها.
+  while IFS= read -r f; do printf '  %q\n' "$f" >&2; done <<<"$bad"
   if [ "$mode" = "--staged" ]; then
     echo "Unstage it (git rm --cached <file>) and keep it outside the repository. See docs/security/secrets-policy.md section 5." >&2
   else

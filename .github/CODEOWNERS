@@ -1,0 +1,15 @@
+# ملفات التحكم في الأمان والـ CI (م1، docs/security/secrets-policy.md البند 6.5).
+# لا يُدمج أي تعديل عليها دون مراجعة مالك الكود. يتطلب تفعيل
+# "Require review from Code Owners" في حماية الفرع main (السياسة البند 9).
+# المالك حالياً حساب المؤسس على GitHub، وهو من يعتمد قرارات tech-lead على هذه الملفات.
+# عند إضافة حساب GitHub مستقل لـ tech-lead يُضاف هنا.
+
+/.github/                         @hshsspotr-create
+/.gitleaks.toml                   @hshsspotr-create
+/.gitleaksignore                  @hshsspotr-create
+/osv-scanner.toml                 @hshsspotr-create
+/.githooks/                       @hshsspotr-create
+/scripts/security/                @hshsspotr-create
+/.gitignore                       @hshsspotr-create
+/docs/security/                   @hshsspotr-create
+/app/tool/ci.sh                   @hshsspotr-create

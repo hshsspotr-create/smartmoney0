@@ -1,0 +1,195 @@
+# قائمة منع الحزم: المصدر الواحد (TL-03، ADR-000 البند 6). المالك: tech-lead (CODEOWNERS).
+# يقرؤها app/tool/checks (frontend-dev) وأي فحص لاحق لـ Gradle وCocoaPods وnpm. لا تُنسخ القائمة في الكود.
+#
+# الصيغة: سطر لكل قاعدة:   <ecosystem> <regex>   # تعليق اختياري
+#   ecosystem: pub | maven | cocoapods | npm
+#   regex: تعبير منتظم يُطابق **اسم الحزمة كاملاً** (يُضاف ^ و$ ضمنياً)، دون حساسية لحالة الأحرف.
+#   maven: يُطابق "group:artifact". cocoapods: اسم الـ pod (مع المكوّن الفرعي إن وُجد، مثل Firebase/Analytics).
+# الأسطر الفارغة والتي تبدأ بـ # تُتجاهل. وأي استثناء يحتاج ADR جديداً، ولا يُضاف هنا.
+
+# ---- Firebase كله
+pub        firebase.*
+pub        flutterfire.*
+maven      com\.google\.firebase:.*
+cocoapods  Firebase.*
+
+# ---- تقارير الأعطال من طرف ثالث
+pub        sentry.*
+pub        bugsnag.*
+pub        instabug.*
+pub        datadog.*
+pub        newrelic.*
+pub        embrace.*
+pub        raygun.*
+pub        appcenter.*
+maven      io\.sentry:.*
+maven      com\.bugsnag:.*
+maven      com\.instabug.*:.*
+maven      com\.datadoghq:.*
+maven      com\.newrelic.*:.*
+maven      com\.microsoft\.appcenter:.*
+cocoapods  Sentry.*
+cocoapods  Bugsnag.*
+cocoapods  Instabug.*
+cocoapods  DatadogSDK.*
+cocoapods  Datadog.*
+cocoapods  NewRelicAgent
+cocoapods  AppCenter.*
+
+# ---- التحليلات وقياس الإعلانات وتسجيل الجلسات
+pub        .*analytics.*                 # يشمل amplify_analytics وgoogle_analytics وsegment_analytics...
+pub        amplitude.*
+pub        mixpanel.*
+pub        segment.*
+pub        posthog.*
+pub        clarity_flutter
+pub        smartlook.*
+pub        uxcam.*
+pub        appmetrica.*
+pub        flurry.*
+pub        kochava.*
+pub        singular.*
+pub        braze.*
+pub        airship.*
+pub        appsflyer.*
+pub        adjust.*
+pub        .*branch_sdk.*
+pub        branch_io.*
+pub        facebook.*
+pub        flutter_facebook.*
+pub        meta_.*sdk.*
+pub        tiktok.*
+pub        snapchat.*
+pub        clevertap.*
+pub        moengage.*
+pub        insider.*
+pub        hotjar.*
+pub        heap.*
+pub        countly.*
+pub        matomo.*
+pub        plausible.*
+pub        umeng.*
+maven      com\.google\.android\.gms:play-services-measurement.*
+maven      com\.google\.android\.gms:play-services-analytics.*
+maven      com\.amplitude:.*
+maven      com\.mixpanel.*:.*
+maven      com\.segment.*:.*
+maven      com\.posthog.*:.*
+maven      com\.microsoft\.clarity:.*
+maven      com\.appsflyer:.*
+maven      com\.adjust\.sdk:.*
+maven      io\.branch\.sdk.*:.*
+maven      com\.facebook\.android:.*
+maven      com\.kochava.*:.*
+maven      com\.singular\.sdk:.*
+maven      com\.braze:.*
+maven      com\.urbanairship.*:.*
+maven      com\.yandex\.android:mobmetrica.*
+maven      com\.flurry.*:.*
+maven      com\.uxcam:.*
+maven      com\.smartlook.*:.*
+cocoapods  GoogleAnalytics.*
+cocoapods  GoogleAppMeasurement.*
+cocoapods  Amplitude.*
+cocoapods  Mixpanel.*
+cocoapods  Segment.*
+cocoapods  Analytics
+cocoapods  PostHog.*
+cocoapods  AppsFlyerFramework.*
+cocoapods  Adjust.*
+cocoapods  Branch.*
+cocoapods  FBSDK.*
+cocoapods  FBAudienceNetwork.*
+cocoapods  Kochava.*
+cocoapods  Singular.*
+cocoapods  Braze.*
+cocoapods  Airship.*
+cocoapods  AppMetrica.*
+cocoapods  Flurry.*
+cocoapods  UXCam.*
+cocoapods  Smartlook.*
+
+# ---- الإعلانات
+pub        google_mobile_ads
+pub        admob.*
+pub        .*_ads
+pub        .*_ads_.*
+pub        gma_mediation_.*
+pub        ironsource.*
+pub        unity_ads.*
+pub        applovin.*
+pub        easy_ads.*
+pub        yandex_mobileads.*
+maven      com\.google\.android\.gms:play-services-ads.*
+maven      com\.google\.ads\.mediation:.*
+maven      com\.ironsource.*:.*
+maven      com\.unity3d\.ads:.*
+maven      com\.applovin:.*
+cocoapods  Google-Mobile-Ads-SDK
+cocoapods  GoogleMobileAds.*
+cocoapods  GoogleMobileAdsMediation.*
+cocoapods  IronSource.*
+cocoapods  UnityAds
+cocoapods  AppLovin.*
+
+# ---- المعرّفات (AAID وIDFA وIDFV وAndroid ID ومعرّف التثبيت)
+pub        advertising_id
+pub        android_id
+pub        platform_device_id.*
+pub        unique_identifier
+pub        flutter_udid
+pub        device_identifier.*
+pub        play_install_referrer
+pub        android_play_install_referrer
+pub        app_tracking_transparency       # لا تتبع أصلاً، فلا حاجة لطلب ATT
+pub        device_info_plus                # يكشف بيانات الجهاز. أي حاجة لاحقة تمر بـ ADR ومراجعة privacy-officer
+maven      com\.google\.android\.gms:play-services-ads-identifier
+maven      com\.android\.installreferrer:.*
+cocoapods  AdSupport.*
+
+# ---- الإشعارات الدفعية (لا إشعارات في MVP)
+pub        onesignal.*
+pub        pushwoosh.*
+pub        flutter_local_notifications     # لا إشعارات في MVP
+maven      com\.onesignal:.*
+cocoapods  OneSignal.*
+
+# ---- المشتريات والدفع (CLAUDE.md: لا مشتريات يصل إليها الطفل، ولا أموال حقيقية)
+pub        in_app_purchase.*
+pub        flutter_inapp_purchase
+pub        purchases_flutter
+pub        purchases_ui_flutter
+pub        flutter_stripe.*
+pub        stripe.*
+pub        pay
+pub        pay_.*
+pub        qonversion.*
+pub        adapty.*
+pub        superwallkit.*
+pub        razorpay.*
+pub        paypal.*
+pub        flutter_paystack.*
+maven      com\.android\.billingclient:.*
+maven      com\.revenuecat\.purchases:.*
+maven      com\.stripe:.*
+maven      com\.google\.android\.gms:play-services-wallet
+cocoapods  RevenueCat.*
+cocoapods  Stripe.*
+
+# ---- جلب المحتوى وقت التشغيل من أطراف ثالثة
+pub        google_fonts
+pub        cached_network_image             # التطبيق لا يجلب صوراً من الشبكة (ADR-001 س1)
+pub        flutter_cache_manager
+
+# ---- الخادم (npm): تحليلات وتقارير أعطال ونقل سجلات إلى خدمات خارجية
+npm        @sentry/.*
+npm        @bugsnag/.*
+npm        newrelic
+npm        dd-trace
+npm        @datadog/.*
+npm        @amplitude/.*
+npm        mixpanel.*
+npm        @segment/.*
+npm        analytics-node
+npm        posthog-node
+npm        pino-(datadog|loki|elasticsearch|logflare|sentry|cloudwatch|mongodb|socket|http-send).*

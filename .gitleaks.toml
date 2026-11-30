@@ -68,6 +68,8 @@ regexes = [
   '''^System\.getenv''',
   '''^keystoreProperties''',
   '''^(?:System\.)?getenv''',
+  # استدعاء في Gradle مثل releaseSigning.getProperty("storePassword"): كود يقرأ القيمة، لا قيمة.
+  '''^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*\.(?:getProperty|get|getenv|findProperty)$''',
 ]
 
 # ملف حساب خدمة Google (Play Console أو GCP).
@@ -84,12 +86,5 @@ description = "PKCS#8 / EC private key block (e.g. App Store Connect .p8)"
 regex = '''-----BEGIN (?:EC |ENCRYPTED )?PRIVATE KEY-----'''
 keywords = ["-----begin"]
 
-# ---------------------------------------------------------------------------
-# allowlist عام: ضيّق عمداً.
-# ---------------------------------------------------------------------------
-[allowlist]
-description = "Global allowlist (keep minimal)"
-# ملف الإعداد هذا يحتوي أنماطاً لا أسراراً.
-paths = [
-  '''^\.gitleaks\.toml$''',
-]
+# لا allowlist عاماً (ت4): هذا الملف نفسه يُفحص، وأنماطه لا تطابق قواعده. وتعديله محمي بـ CODEOWNERS
+# ويُقرأ من الفرع الأساسي في CI (docs/security/secrets-policy.md البند 6.5).

@@ -1,0 +1,71 @@
+# CI لتطبيق الطفل (FE-01). يشغّل app/tool/ci.sh --android:
+#   pub get (--enforce-lockfile)، وتطابق gen-l10n، والتنسيق، والفحوص المعمارية (ومنها قائمة المنع
+#   في pubspec.lock)، وanalyze، وtest، ثم بناء AAB للإصدار وفحص الـ manifest المدمج (AD_ID والأذونات).
+# المهمة "app-ci" يجب أن تكون فحصاً إلزامياً في حماية main (docs/security/secrets-policy.md البند 9).
+# لا أسرار هنا: البناء يُوقَّع بمفتاح debug. توقيع الإصدار في بيئة release منفصلة (السياسة البند 5).
+name: app
+
+on:
+  pull_request:
+    paths: ["app/**", "parent-dashboard/**", ".github/workflows/app.yml"]
+  push:
+    branches: [main]
+    paths: ["app/**", "parent-dashboard/**", ".github/workflows/app.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # يجب أن يطابق app/.flutter-version. المجموع من releases_linux.json الرسمي
+  # (storage.googleapis.com/flutter_infra_release)، تحقق منه tech-lead في 2026-11-30.
+  # لا نستخدم action طرف ثالث لتثبيت Flutter: تنزيل رسمي مع تحقق من SHA-256.
+  FLUTTER_VERSION: "3.50.1"
+  FLUTTER_SHA256: "4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678"
+
+jobs:
+  app-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Check pinned Flutter version matches app/.flutter-version
+        run: |
+          pinned="$(tr -d '[:space:]' < app/.flutter-version)"
+          if [ "$pinned" != "$FLUTTER_VERSION" ]; then
+            echo "::error::app/.flutter-version is $pinned but the workflow pins $FLUTTER_VERSION. Update FLUTTER_VERSION and FLUTTER_SHA256 together (tech-lead review)."
+            exit 1
+          fi
+
+      - name: Install Flutter (official archive, checksum-verified)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o flutter.tar.xz \
+            "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
+          echo "${FLUTTER_SHA256}  flutter.tar.xz" | sha256sum -c -
+          tar xJf flutter.tar.xz
+          rm flutter.tar.xz
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Disable tool telemetry
+        run: |
+          flutter --disable-analytics
+          dart --disable-analytics
+          flutter --version
+
+      - name: Use JDK 17 (Gradle and the Android build)
+        run: echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
+
+      - name: app/tool/ci.sh --android
+        env:
+          # رموز التصحيح خارج المستودع (السكربت يرفض أي مسار داخله).
+          HASSALATI_SYMBOLS_DIR: ${{ runner.temp }}/symbols
+        run: app/tool/ci.sh --android

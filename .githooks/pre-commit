@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
 # pre-commit: فحص الأسرار قبل كل التزام. التفعيل مرة واحدة لكل نسخة:
 #   git config core.hooksPath .githooks
-# المتطلب: gitleaks مثبّت خارج المستودع (الإصدار في docs/security/secrets-policy.md).
+# المتطلب: gitleaks بالإصدار المعتمد أدناه، مثبّت خارج المستودع (docs/security/secrets-policy.md البند 6.1).
 # لا تستخدم --no-verify لتجاوز هذا الفحص. CI يعيد الفحص على كل طلب دمج.
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
+# يجب أن يطابق GITLEAKS_VERSION في .github/workflows/secrets-scan.yml.
+required_version="8.30.1"
 
 "$root/scripts/security/check-forbidden-files.sh" --staged
 
 if ! command -v gitleaks >/dev/null 2>&1; then
-  echo "ERROR: gitleaks is not installed. Install it (see docs/security/secrets-policy.md, section 6.1) and retry." >&2
+  echo "ERROR: gitleaks is not installed. Install ${required_version} (docs/security/secrets-policy.md, section 6.1) and retry." >&2
+  exit 1
+fi
+installed_version="$(gitleaks version 2>/dev/null | tr -d 'v[:space:]')"
+if [ "$installed_version" != "$required_version" ]; then
+  echo "ERROR: gitleaks ${installed_version:-unknown} found, ${required_version} required (docs/security/secrets-policy.md, section 6.1)." >&2
   exit 1
 fi
 
