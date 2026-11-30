@@ -24,11 +24,17 @@ val releaseSigning: Properties? =
 
 val allowDebugSigning: Boolean = System.getenv("HASSALATI_ALLOW_DEBUG_SIGNING") == "1"
 // الحارس مربوط بالـ variant لا باسم المهمة المطلوبة (المراجعة الثانية ت2): أي مهمة في
-// الرسم البياني تخص release في هذا المشروع (assemble وbuild وbundle وpackageRelease...)
-// تُفشل البناء دون ملف توقيع، إلا مع العلم الصريح.
+// الرسم البياني تغلّف أو توقّع حزمة release في هذا المشروع تُفشل البناء دون ملف توقيع،
+// إلا مع العلم الصريح. `assemble` و`build` و`bundle` تجرّ assembleRelease أو bundleRelease
+// إلى الرسم فتُلتقط. مهام الاختبار واللنت (`testReleaseUnitTest` و`lintRelease`) لا تنتج حزمة
+// موقّعة فلا تُرفض (المراجعة الثالثة ت11).
+val releasePackagingTask =
+    Regex("^(assemble|bundle|install|package|sign|validateSigning)Release(Bundle|UniversalApk)?$")
 gradle.taskGraph.whenReady {
     val releaseTasks =
-        allTasks.filter { it.path.startsWith("${project.path}:") && it.name.contains("Release") }
+        allTasks.filter {
+            it.path.startsWith("${project.path}:") && releasePackagingTask.matches(it.name)
+        }
     if (releaseSigning == null && releaseTasks.isNotEmpty()) {
         if (!allowDebugSigning) {
             throw GradleException(
@@ -47,9 +53,11 @@ gradle.taskGraph.whenReady {
 // قفل تبعيات Gradle (TL-03): android/app/gradle.lockfile يُنشأ بـ
 //   ./gradlew :app:dependencies --write-locks
 // ويُلتزم، ويفحصه tool/check_architecture (أنماط maven في package-denylist.txt) وosv-scanner.
-dependencyLocking {
-    lockAllConfigurations()
-}
+// يُقفل ما يُشحن ويُترجم فقط (*RuntimeClasspath و*CompileClasspath)، لا أدوات البناء
+// مثل androidLintTool وunified-test-platform التي لا تدخل التطبيق (المراجعة الثالثة ج4).
+configurations
+    .matching { it.name.endsWith("RuntimeClasspath") || it.name.endsWith("CompileClasspath") }
+    .configureEach { resolutionStrategy.activateDependencyLocking() }
 
 android {
     namespace = "org.smartmoney.hassalati"

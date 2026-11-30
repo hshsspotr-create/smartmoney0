@@ -38,6 +38,131 @@ void main() {
     test('لا مخالفات معمارية', () {
       expect(runAllArchitectureChecks(appRoot), isEmpty);
     });
+
+    test('ولا مخالفات مع فحص الأنواع المحلولة', () async {
+      expect(await runAllArchitectureChecksWithTypes(appRoot), isEmpty);
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  });
+
+  group('المراجعة الثالثة FE-م6: الأنواع المحلولة وتعليقات ignore', () {
+    /// مشروع مصغّر قابل للتحليل بالأنواع: ينسخ package_config الخاص بالتطبيق
+    /// (مسارات حزم pub مطلقة، والمحلية نسبية وتطابق بنية المشروع المصغّر).
+    Directory typedFixture(Map<String, String> files) {
+      final root = _fixture(files);
+      final cfg = File('${appRoot.path}/.dart_tool/package_config.json');
+      File('${root.path}/.dart_tool/package_config.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(cfg.readAsStringSync());
+      return root;
+    }
+
+    Future<List<Violation>> typed(Directory root) async {
+      final closure = <String>{};
+      checkGuestImportBoundaries(root, closureOut: closure);
+      String rel(String p) => p.substring(root.path.length + 1);
+      return <Violation>[
+        ...checkGuestIgnoreComments(closure, rel),
+        ...await checkGuestResolvedTypes(root, closure, rel),
+      ];
+    }
+
+    const t = Timeout(Duration(minutes: 3));
+
+    test('ملف المراجع n4.dart: createBinaryMessenger مع ignore', () async {
+      final root = typedFixture({
+        'lib/guest/n4.dart':
+            "import 'package:flutter/services.dart';\n"
+            '\n'
+            'Future<void> saveGuestProgress() async {\n'
+            '  // ignore: invalid_use_of_protected_member\n'
+            '  final m = ServicesBinding.instance.createBinaryMessenger();\n'
+            "  await m.send('plugins.flutter.io/shared_preferences', ByteData(8));\n"
+            '}\n',
+      });
+      final names = _guest(root).map((v) => v.message).join('\n');
+      expect(
+        names,
+        allOf(contains('createBinaryMessenger'), contains('ServicesBinding')),
+      );
+      final text = (await typed(root)).map((v) => v.message).join('\n');
+      expect(text, contains('تعليق ignore'));
+      expect(text, contains('BinaryMessenger'));
+    }, timeout: t);
+
+    test('ملف المراجع n5.dart: PlatformViewsService', () async {
+      final root = typedFixture({
+        'lib/guest/n5.dart':
+            "import 'package:flutter/services.dart';\n"
+            'Future<void> launch() async {\n'
+            "  await PlatformViewsService.initAndroidView(id: 1, viewType: 'x', layoutDirection: TextDirection.ltr).create();\n"
+            '}\n',
+      });
+      expect(
+        _guest(root).map((v) => v.message).join(),
+        contains('PlatformViewsService'),
+      );
+      final text = (await typed(root)).map((v) => v.message).join('\n');
+      expect(text, contains('AndroidViewController'));
+    }, timeout: t);
+
+    test('النوع يُكشف دون أي اسم ممنوع (WidgetsBinding يرث ServicesBinding، وView.of)', () async {
+      final root = typedFixture({
+        'lib/guest/a.dart':
+            "import 'package:flutter/widgets.dart';\n"
+            'Object f(BuildContext c) => WidgetsBinding.instance;\n'
+            'Object g(BuildContext c) => View.of(c);\n',
+      });
+      expect(_guest(root), isEmpty);
+      final text = (await typed(root)).map((v) => v.message).join('\n');
+      expect(text, contains('WidgetsBinding'));
+      expect(text, contains('FlutterView'));
+    }, timeout: t);
+
+    test('عبر دالة مساعدة في ملف محلي خارج الضيف', () async {
+      final root = typedFixture({
+        'lib/guest/a.dart':
+            "import '../util/m.dart';\n"
+            "Future<void> f() async { await messenger().send('x', null); }\n",
+        'lib/util/m.dart':
+            "import 'package:flutter/services.dart';\n"
+            'typedef Msg = BinaryMessenger;\n'
+            'Msg messenger() => throw UnimplementedError();\n',
+      });
+      final text = (await typed(root)).map((v) => v.message).join('\n');
+      expect(text, contains('lib/guest/a.dart'));
+      expect(text, contains('lib/util/m.dart'));
+    }, timeout: t);
+
+    test('كود ضيف عادي لا مخالفات فيه', () async {
+      final root = typedFixture({
+        'lib/guest/a.dart':
+            "import 'package:flutter/widgets.dart';\n"
+            'class G extends StatelessWidget {\n'
+            '  const G({super.key});\n'
+            '  @override\n'
+            "  Widget build(BuildContext context) => const Text('x', textDirection: TextDirection.rtl);\n"
+            '}\n',
+      });
+      expect(await typed(root), isEmpty);
+    }, timeout: t);
+
+    test('ignore_for_file ممنوع أيضاً', () async {
+      final root = typedFixture({
+        'lib/guest/a.dart':
+            '// ignore_for_file: deprecated_member_use\nvoid f() {}\n',
+      });
+      expect(await typed(root), hasLength(1));
+    }, timeout: t);
+
+    test('غياب package_config مخالفة لا تخطٍّ', () async {
+      final root = _fixture({'lib/guest/a.dart': 'void f() {}\n'});
+      final closure = <String>{};
+      checkGuestImportBoundaries(root, closureOut: closure);
+      expect(
+        await checkGuestResolvedTypes(root, closure, (p) => p),
+        hasLength(1),
+      );
+    });
   });
 
   group('حدود وحدة الضيف', () {

@@ -30,7 +30,7 @@ void main() {
     <application android:allowBackup="false" android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true">
-        <activity android:name="org.smartmoney.hassalati.MainActivity" android:exported="true" />
+        <activity android:name="x.MainActivity" android:exported="true" />
     </application>
 </manifest>''';
 
@@ -49,7 +49,9 @@ void main() {
         '<application',
         '<uses-permission android:name="$adIdPermission"/>\n<application',
       );
-      expect(checkMergedManifest(bad), hasLength(2));
+      final v = checkMergedManifest(bad);
+      expect(v, hasLength(1));
+      expect(v.single.message, contains('AD_ID'));
     });
 
     test('النسخ الاحتياطي مفعّل يُرفض', () {
@@ -93,19 +95,65 @@ void main() {
       );
       expect(checkMergedManifest(withSig), isEmpty);
       final notSig = withSig.replaceFirst('"signature"', '"normal"');
-      expect(checkMergedManifest(notSig), hasLength(1));
+      // uses-permission مرفوض، و<permission> غير معتمد.
+      expect(checkMergedManifest(notSig), hasLength(2));
       final otherPkg = ok.replaceFirst(
         '<application',
         '<permission android:name="y.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" android:protectionLevel="signature" />\n'
             '<uses-permission android:name="y.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />\n<application',
       );
-      expect(checkMergedManifest(otherPkg), hasLength(1));
+      final v = checkMergedManifest(otherPkg);
+      expect(v, hasLength(2));
+      expect(v.first.message, contains('يعرّفه تطبيق أو حزمة أخرى'));
     });
 
-    test('الـ manifest المدمج الحقيقي إن وُجد (بعد بناء release)', () {
-      final m = findMergedReleaseManifest(appRoot);
-      if (m == null) return;
-      expect(checkMergedManifest(m.readAsStringSync()), isEmpty);
+    test('ملحق ج: applicationId الفعلي لكل نسخة، لا ثابت', () {
+      // نسخة بلاحقة .debug: الاستثناء يتبع المعرّف الفعلي.
+      final debug = ok
+          .replaceFirst('package="x"', 'package="x.debug"')
+          .replaceFirst('x.MainActivity', 'x.debug.MainActivity')
+          .replaceFirst(
+            '<application',
+            '<permission android:name="x.debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" android:protectionLevel="signature" />\n'
+                '<uses-permission android:name="x.debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />\n<application',
+          );
+      expect(checkMergedManifest(debug, applicationId: 'x.debug'), isEmpty);
+      // اسم الإصدار الأساسي في نسخة debug إذنٌ لحزمة أخرى.
+      final stale = debug.replaceAll(
+        'x.debug.DYNAMIC_RECEIVER',
+        'x.DYNAMIC_RECEIVER',
+      );
+      expect(
+        checkMergedManifest(stale, applicationId: 'x.debug'),
+        hasLength(2),
+      );
+      // package لا يطابق applicationId المعلن.
+      expect(checkMergedManifest(ok, applicationId: 'y'), isNotEmpty);
+    });
+
+    test('ملحق ج: إذن جديد يوقف البناء ويحيل إلى privacy-officer', () {
+      final bad = ok.replaceFirst(
+        '<application',
+        '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n<application',
+      );
+      final v = checkMergedManifest(bad);
+      expect(v, hasLength(1));
+      expect(v.single.message, contains('privacy-officer'));
+      final foreign = ok.replaceFirst(
+        '<application',
+        '<uses-permission android:name="com.vendor.permission.READ"/>\n<application',
+      );
+      expect(
+        checkMergedManifest(foreign).single.message,
+        contains('privacy-officer'),
+      );
+    });
+
+    test('الـ manifests المدمجة الحقيقية لكل نسخة (بعد البناء)', () {
+      final all = findMergedManifests(appRoot);
+      if (all.isEmpty) return;
+      expect(all.every((m) => m.applicationId != null), isTrue);
+      expect(checkAllMergedManifests(appRoot), isEmpty);
     });
 
     test('minSdk مختلف يُرفض', () {

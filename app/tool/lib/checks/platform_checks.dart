@@ -7,6 +7,7 @@
 // تُزال تعليقات XML وKotlin قبل المطابقة (ت1). التحليل بتعابير نمطية لأن الملفات
 // مولّدة بصيغة ثابتة، حتى لا نضيف حزمة XML تحتاج مراجعة تبعيات.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'architecture_checks.dart' show Violation;
@@ -27,7 +28,7 @@ const String adIdPermission = 'com.google.android.gms.permission.AD_ID';
 /// `<receiver>` أو `<provider>` أو `<activity>` آخر تضيفه مكتبة يُرفض حتى يُراجع.
 /// القائمة أولية: تُراجع عند أول بناء حقيقي (لم يُبنَ بعد في FE-01).
 const Set<String> allowedAndroidComponents = <String>{
-  'org.smartmoney.hassalati.MainActivity',
+  // <applicationId>.MainActivity يُقبل بالمعرّف الفعلي (لا ثابتاً).
   '.MainActivity',
   'androidx.startup.InitializationProvider',
   'androidx.profileinstaller.ProfileInstallReceiver',
@@ -148,30 +149,74 @@ List<Violation> checkSourceManifest(String manifestWithComments) {
   return v;
 }
 
+const String _privacyOfficer =
+    'أي إذن جديد يحتاج اعتماداً مكتوباً من privacy-officer (ف4، ملحق ج في '
+    'docs/privacy/reviews/2026-11-29-lesson-001-design.md)';
+
 /// الـ manifest المدمج بعد البناء (يشمل ما تضيفه المكتبات).
-List<Violation> checkMergedManifest(String manifestWithComments) {
+///
+/// شروط privacy-officer (ملحق ج، ف4):
+/// 1. الاستثناء الوحيد `<applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`،
+///    و[applicationId] هو المعرّف **الفعلي** لنسخة البناء (من output-metadata.json)،
+///    لا قيمة ثابتة. إن لم يُمرَّر يُقرأ من سمة `package` في الـ manifest نفسه.
+/// 2. يُرفض أي `<uses-permission>` لإذن يعرّفه تطبيق أو حزمة أخرى.
+/// 3. رفض AD_ID صريح.
+/// 4. أي إذن آخر يوقف البناء برسالة تحيل إلى privacy-officer.
+List<Violation> checkMergedManifest(
+  String manifestWithComments, {
+  String? applicationId,
+  String label = 'merged manifest',
+}) {
   final manifest = stripXmlComments(manifestWithComments);
-  final v = <Violation>[
-    ..._checkApplicationAttributes(manifest, 'merged manifest'),
-  ];
-  final internal = appInternalSignaturePermission(manifest);
+  final v = <Violation>[..._checkApplicationAttributes(manifest, label)];
+  final pkg = manifestPackage(manifest);
+  final appId = applicationId ?? pkg;
+  if (applicationId != null && pkg != applicationId) {
+    v.add(
+      Violation(
+        'android-manifest',
+        '$label: package="$pkg" لا يطابق applicationId الفعلي "$applicationId"',
+      ),
+    );
+  }
+  final internal = appId == null
+      ? null
+      : appInternalSignaturePermission(manifest, appId);
   for (final p in declaredPermissions(manifest)) {
-    if (!allowedAndroidPermissions.contains(p) && p != internal) {
-      v.add(
-        Violation(
-          'android-manifest',
-          'merged manifest: إذن غير مسموح $p (المسموح INTERNET وACCESS_NETWORK_STATE فقط، ف4)',
-        ),
-      );
-    }
+    if (allowedAndroidPermissions.contains(p) || p == internal) continue;
+    if (p == adIdPermission) continue; // يُبلَّغ أدناه صراحة.
+    final foreign = !p.startsWith('android.permission.');
+    v.add(
+      Violation(
+        'android-manifest',
+        foreign
+            ? '$label: <uses-permission> لإذن يعرّفه تطبيق أو حزمة أخرى: $p. $_privacyOfficer'
+            : '$label: إذن جديد غير مسموح $p (المسموح INTERNET وACCESS_NETWORK_STATE فقط). $_privacyOfficer',
+      ),
+    );
   }
   if (manifest.contains(adIdPermission)) {
     v.add(
-      const Violation(
+      Violation(
         'android-manifest',
-        'merged manifest: AD_ID ما زال موجوداً (ف4)',
+        '$label: AD_ID ($adIdPermission) موجود، وهو ممنوع دائماً (ف4)',
       ),
     );
+  }
+  // أي <permission> يعرّفه التطبيق غير الاستثناء الوحيد يحتاج اعتماداً أيضاً.
+  for (final m in RegExp(
+    r'<permission\b([^>]*)>',
+    dotAll: true,
+  ).allMatches(manifest)) {
+    final name = _nameAttr.firstMatch(m.group(1)!)?.group(1);
+    if (name != null && name != internal) {
+      v.add(
+        Violation(
+          'android-manifest',
+          '$label: <permission> غير معتمد $name. $_privacyOfficer',
+        ),
+      );
+    }
   }
   final minSdk = RegExp(r'android:minSdkVersion\s*=\s*"(\d+)"')
       .firstMatch(manifest);
@@ -179,7 +224,7 @@ List<Violation> checkMergedManifest(String manifestWithComments) {
     v.add(
       Violation(
         'android-manifest',
-        'merged manifest: minSdkVersion = ${minSdk?.group(1) ?? '(غير موجود)'}، المطلوب $requiredMinSdk',
+        '$label: minSdkVersion = ${minSdk?.group(1) ?? '(غير موجود)'}، المطلوب $requiredMinSdk',
       ),
     );
   }
@@ -189,11 +234,13 @@ List<Violation> checkMergedManifest(String manifestWithComments) {
   );
   for (final m in component.allMatches(manifest)) {
     final name = _nameAttr.firstMatch(m.group(2)!)?.group(1);
-    if (name != null && !allowedAndroidComponents.contains(name)) {
+    if (name != null &&
+        !allowedAndroidComponents.contains(name) &&
+        !(appId != null && name == '$appId.MainActivity')) {
       v.add(
         Violation(
           'android-manifest',
-          'merged manifest: <${m.group(1)}> غير مراجَع $name (ت2: أي مكوّن تضيفه مكتبة يحتاج مراجعة)',
+          '$label: <${m.group(1)}> غير مراجَع $name (ت2: أي مكوّن تضيفه مكتبة يحتاج مراجعة)',
         ),
       );
     }
@@ -201,18 +248,17 @@ List<Violation> checkMergedManifest(String manifestWithComments) {
   return v;
 }
 
-/// إذن داخلي يضيفه androidx.core (1.9+) لكل تطبيق: `<package>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
-/// يُعرَّف في التطبيق نفسه بمستوى `signature`، فلا يمنح أي وصول لبيانات أو أجهزة، وإنما
-/// يحمي المستقبِلات الديناميكية غير المُصدَّرة على Android 8-12 (ContextCompat.registerReceiver).
-/// يُقبل فقط إن كان معرَّفاً في الـ manifest نفسه باسم الحزمة وبمستوى signature.
-/// ظهر في أول بناء حقيقي (FE-01)، ويُبلَّغ tech-lead وprivacy-officer لتوثيقه مع ف4.
-String? appInternalSignaturePermission(String manifest) {
-  final pkg = RegExp(
-    r'<manifest\b[^>]*\bpackage="([^"]+)"',
-    dotAll: true,
-  ).firstMatch(manifest)?.group(1);
-  if (pkg == null) return null;
-  final name = '$pkg.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION';
+String? manifestPackage(String manifest) => RegExp(
+  r'<manifest\b[^>]*\bpackage="([^"]+)"',
+  dotAll: true,
+).firstMatch(manifest)?.group(1);
+
+/// إذن داخلي يضيفه androidx.core (1.9+) لكل تطبيق: `<applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
+/// يُعرَّف في التطبيق نفسه بمستوى `signature`، ويحمي المستقبِلات الديناميكية غير المُصدَّرة
+/// على Android 8-12. اعتمده privacy-officer بصيغة ضيقة (ملحق ج، ADR-001 إ18): يُقبل فقط
+/// باسم [applicationId] الفعلي، وإن كان معرَّفاً في الـ manifest نفسه بمستوى signature.
+String? appInternalSignaturePermission(String manifest, String applicationId) {
+  final name = '$applicationId.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION';
   final declared = RegExp(r'<permission\b([^>]*)>', dotAll: true)
       .allMatches(manifest)
       .any((m) {
@@ -221,6 +267,77 @@ String? appInternalSignaturePermission(String manifest) {
             _attr(body, 'android:protectionLevel') == 'signature';
       });
   return declared ? name : null;
+}
+
+/// manifest مدمج نهائي لنسخة بناء، مع applicationId الفعلي من output-metadata.json.
+class MergedManifest {
+  MergedManifest(this.variant, this.file, this.applicationId);
+
+  final String variant;
+  final File file;
+
+  /// null إن لم يوجد output-metadata.json (مخالفة).
+  final String? applicationId;
+}
+
+/// كل الـ manifests المدمجة النهائية تحت `build/app/intermediates/merged_manifests/<variant>/`.
+List<MergedManifest> findMergedManifests(Directory appRoot) {
+  final dir = Directory(
+    '${appRoot.path}/build/app/intermediates/merged_manifests',
+  );
+  if (!dir.existsSync()) return const <MergedManifest>[];
+  final out = <MergedManifest>[];
+  for (final f in dir.listSync(recursive: true).whereType<File>()) {
+    final p = f.path.replaceAll(r'\', '/');
+    if (!p.endsWith('/AndroidManifest.xml')) continue;
+    final rel = p.substring(dir.path.length + 1);
+    final variant = rel.split('/').first;
+    String? appId;
+    final meta = File('${f.parent.path}/output-metadata.json');
+    if (meta.existsSync()) {
+      final data = jsonDecode(meta.readAsStringSync());
+      if (data is Map<String, Object?> && data['applicationId'] is String) {
+        appId = data['applicationId']! as String;
+      }
+    }
+    out.add(MergedManifest(variant, f, appId));
+  }
+  out.sort((a, b) => a.variant.compareTo(b.variant));
+  return out;
+}
+
+/// يفحص كل الـ manifests المدمجة الموجودة. لا شيء موجود = مخالفة.
+List<Violation> checkAllMergedManifests(Directory appRoot) {
+  final all = findMergedManifests(appRoot);
+  if (all.isEmpty) {
+    return const <Violation>[
+      Violation(
+        'android-manifest',
+        'لا manifest مدمج تحت build/: ابنِ release أولاً',
+      ),
+    ];
+  }
+  final v = <Violation>[];
+  for (final m in all) {
+    final label = 'merged manifest (${m.variant})';
+    if (m.applicationId == null) {
+      v.add(
+        Violation(
+          'android-manifest',
+          '$label: لا applicationId في output-metadata.json',
+        ),
+      );
+      continue;
+    }
+    v.addAll(
+      checkMergedManifest(
+        m.file.readAsStringSync(),
+        applicationId: m.applicationId,
+        label: label,
+      ),
+    );
+  }
+  return v;
 }
 
 /// `res/xml/data_extraction_rules.xml`: يجب أن يستثني كل النطاقات في
@@ -465,21 +582,4 @@ List<Violation> runSourcePlatformChecks(Directory appRoot) {
     ...checkIosRestoration(Directory('${appRoot.path}/ios/Runner')),
     ...checkPrivacyManifest(readOrNull('ios/Runner/PrivacyInfo.xcprivacy')),
   ];
-}
-
-/// يبحث عن الـ manifest المدمج لبناء release تحت `build/`.
-File? findMergedReleaseManifest(Directory appRoot) {
-  final dir = Directory('${appRoot.path}/build/app/intermediates');
-  if (!dir.existsSync()) return null;
-  final candidates =
-      dir.listSync(recursive: true, followLinks: false).whereType<File>().where(
-          (f) {
-            final p = f.path.replaceAll(r'\', '/');
-            return p.endsWith('/AndroidManifest.xml') &&
-                p.contains('merged_manifest') &&
-                p.contains('/release/');
-          },
-        ).toList()
-        ..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
-  return candidates.isEmpty ? null : candidates.first;
 }

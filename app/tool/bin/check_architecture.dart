@@ -9,14 +9,14 @@ import 'dart:io';
 import 'package:hassalati_tool/app_root.dart';
 import 'package:hassalati_tool/hassalati_checks.dart';
 
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
   final appRoot = resolveAppRoot(args);
   if (!File('${appRoot.path}/pubspec.yaml').existsSync()) {
     stderr.writeln('مجلد التطبيق غير صحيح: ${appRoot.path}');
     exit(2);
   }
   final violations = <Violation>[
-    ...runAllArchitectureChecks(appRoot),
+    ...await runAllArchitectureChecksWithTypes(appRoot),
     ...runSourcePlatformChecks(appRoot),
   ];
   if (violations.isEmpty) {

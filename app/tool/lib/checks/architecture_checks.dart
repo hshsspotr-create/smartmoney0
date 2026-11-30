@@ -17,6 +17,7 @@ import 'dart:io';
 import 'package:analyzer/dart/ast/token.dart';
 
 import 'dart_sources.dart';
+import 'guest_types.dart';
 
 /// مخالفة واحدة برسالة مقروءة.
 class Violation {
@@ -100,6 +101,10 @@ const Set<String> guestForbiddenIdentifiers = <String>{
   'BackgroundIsolateBinaryMessenger',
   'PlatformMessageCallback',
   'PlatformMessageResponseCallback',
+  // المراجعة الثالثة FE-م6: طرق أخرى إلى BinaryMessenger والواجهات الأصلية
+  'createBinaryMessenger',
+  'ServicesBinding',
+  'PlatformViewsService',
   // خارج التطبيق
   'Clipboard',
 };
@@ -111,7 +116,12 @@ const Set<String> guestForbiddenMemberAccess = <String>{
   'FadeInImage.assetNetwork',
 };
 
-List<Violation> checkGuestImportBoundaries(Directory appRoot) {
+/// [closureOut] إن مُرّر، تُضاف إليه المسارات المطلقة لكل ملف محلي يصل إليه الضيف
+/// (لفحص الأنواع المحلولة وتعليقات ignore).
+List<Violation> checkGuestImportBoundaries(
+  Directory appRoot, {
+  Set<String>? closureOut,
+}) {
   final roots = localPackageRoots(appRoot);
   final guestDir = Directory('${appRoot.path}/lib/guest');
   final coreLibDir = canonicalPath(File('${appRoot.path}/packages/core/lib/x'))
@@ -161,6 +171,7 @@ List<Violation> checkGuestImportBoundaries(Directory appRoot) {
       );
       continue;
     }
+    closureOut?.add(key);
     final source = file.readAsStringSync();
     final parsed = parseDart(source, path: key);
     for (final e in parsed.parseErrors) {
@@ -579,6 +590,25 @@ List<Violation> runAllArchitectureChecks(Directory appRoot) => <Violation>[
   ...checkCoreLockMatchesApp(appRoot),
   ...checkFlutterVersion(appRoot),
 ];
+
+/// كل الفحوص، ومعها فحص الأنواع المحلولة وتعليقات ignore في ملفات الضيف.
+Future<List<Violation>> runAllArchitectureChecksWithTypes(
+  Directory appRoot,
+) async {
+  final closure = <String>{};
+  final boundary = checkGuestImportBoundaries(appRoot, closureOut: closure);
+  String rel(String p) => _rel(appRoot, p);
+  return <Violation>[
+    ...boundary,
+    ...checkGuestIgnoreComments(closure, rel),
+    ...await checkGuestResolvedTypes(appRoot, closure, rel),
+    ...checkLocalUris(appRoot),
+    ...checkNoStateRestoration(appRoot),
+    ...checkBannedPackages(appRoot),
+    ...checkCoreLockMatchesApp(appRoot),
+    ...checkFlutterVersion(appRoot),
+  ];
+}
 
 String _rel(Directory appRoot, String absolute) {
   final base =
