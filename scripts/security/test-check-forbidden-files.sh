@@ -47,6 +47,15 @@ forbidden=(
   "gcp_service_account_prod.json"
   "id_rsa"
   "id_ed25519"
+  # ت5 (المراجعة الثانية): مسافات أو نقاط أو tab في آخر الاسم
+  "x.jks "
+  "x.jks  "
+  "x.jks."
+  "x.jks${tab}"
+  "key.properties "
+  "google-services.json "
+  ".env.example "
+  "upload.p12 ."
 )
 
 # أسماء يجب قبولها.
@@ -63,6 +72,8 @@ allowed=(
   "mysecrets/readme.txt"
   "public.key.md"
   "ملف عربي.md"
+  "notes.jks.md"
+  "jks "
 )
 
 fail=0

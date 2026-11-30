@@ -1,21 +1,14 @@
 # فحص ثغرات التبعيات (TL-03). السياسة: docs/security/dependencies.md
 # osv-scanner على كل ملفات القفل الملتزمة: pubspec.lock (التطبيق وcore وأدوات app/tool)، وpackage-lock.json،
-# وgradle.lockfile وPodfile.lock عند وجودهما. على كل طلب دمج يمس ملف قفل، وأسبوعياً (لأن الثغرات تُكتشف لاحقاً).
+# وgradle.lockfile وPodfile.lock عند وجودهما. على كل طلب دمج وكل دفع إلى main، وأسبوعياً (لأن الثغرات تُكتشف لاحقاً).
 # أي ثغرة تُفشل الفحص. الاستثناء الوحيد في osv-scanner.toml بسبب ومهلة (ignoreUntil)، ويملكه tech-lead (CODEOWNERS).
 # المهمة "osv-scan" يجب أن تكون فحصاً إلزامياً في حماية main.
 name: dependencies
 
+# لا paths: (ج2): osv-scan فحص إلزامي يجب أن يبلّغ في كل طلب. الفحص سريع (أقل من دقيقة)، فيعمل دائماً
+# بدل تشغيله مشروطاً. وهذا أيضاً يلتقط ثغرة جديدة في حزمة لم يمسها الطلب.
 on:
   pull_request:
-    paths:
-      - "**/pubspec.lock"
-      - "**/pubspec.yaml"
-      - "**/package-lock.json"
-      - "**/package.json"
-      - "**/gradle.lockfile"
-      - "**/Podfile.lock"
-      - "osv-scanner.toml"
-      - ".github/workflows/dependencies.yml"
   push:
     branches: [main]
   schedule:

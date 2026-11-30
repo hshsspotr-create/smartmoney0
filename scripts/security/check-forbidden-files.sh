@@ -12,7 +12,8 @@
 set -euo pipefail
 
 # يجب أن يغطي على الأقل كل قسم الأسرار في .gitignore.
-FORBIDDEN_REGEX='(^|/)secrets/|(^|/)(\.env(\.[^/]*)?|[^/]*\.env|key\.properties|google-services\.json|googleservice-info\.plist|credentials\.json|[^/]*service[-_]account[^/]*\.json|id_rsa|id_ed25519|id_ecdsa|[^/]*\.tfstate(\.[^/]*)?)$|\.(jks|keystore|p12|pfx|p8|pem|key|mobileprovision|provisionprofile)$'
+# [[:space:].]*$: مسافات أو نقاط زائدة في آخر الاسم لا تُخفي الامتداد (`x.jks `، ت5 في المراجعة الثانية).
+FORBIDDEN_REGEX='(^|/)secrets/|(^|/)(\.env(\.[^/]*)?|[^/]*\.env|key\.properties|google-services\.json|googleservice-info\.plist|credentials\.json|[^/]*service[-_]account[^/]*\.json|id_rsa|id_ed25519|id_ecdsa|[^/]*\.tfstate(\.[^/]*)?)[[:space:].]*$|\.(jks|keystore|p12|pfx|p8|pem|key|mobileprovision|provisionprofile)[[:space:].]*$'
 # مسموح: ملفات القوالب ذات العناصر النائبة فقط.
 ALLOWED_REGEX='(^|/)\.env\.example$'
 
@@ -30,14 +31,17 @@ list_files() {
 }
 
 # NUL بين الأسماء طوال الأنبوب. grep -z يعامل كل اسم كسجل مستقل.
-bad=$(list_files | { grep -zEi -- "$FORBIDDEN_REGEX" || true; } \
-                 | { grep -zEvi -- "$ALLOWED_REGEX" || true; } \
-                 | sort -zu | tr '\0' '\n')
+# الأسماء تبقى مفصولة بـ NUL حتى الطباعة، فلا ينقسم اسم فيه سطر جديد.
+bad=()
+while IFS= read -r -d '' f; do bad+=("$f"); done < <(
+  list_files | { grep -zEi -- "$FORBIDDEN_REGEX" || true; } \
+             | { grep -zEvi -- "$ALLOWED_REGEX" || true; } \
+             | sort -zu)
 
-if [ -n "$bad" ]; then
+if [ "${#bad[@]}" -gt 0 ]; then
   echo "ERROR: forbidden secret/key files detected ($mode):" >&2
-  # printf %q يُظهر الأسماء غير المرئية (tab، سطر جديد) بوضوح دون تنفيذها.
-  while IFS= read -r f; do printf '  %q\n' "$f" >&2; done <<<"$bad"
+  # printf %q يُظهر الأسماء غير المرئية (tab، سطر جديد، مسافة في الآخر) بوضوح دون تنفيذها.
+  for f in "${bad[@]}"; do printf '  %q\n' "$f" >&2; done
   if [ "$mode" = "--staged" ]; then
     echo "Unstage it (git rm --cached <file>) and keep it outside the repository. See docs/security/secrets-policy.md section 5." >&2
   else

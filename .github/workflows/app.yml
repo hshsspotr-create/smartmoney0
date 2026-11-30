@@ -5,12 +5,12 @@
 # لا أسرار هنا: البناء يُوقَّع بمفتاح debug. توقيع الإصدار في بيئة release منفصلة (السياسة البند 5).
 name: app
 
+# لا paths: على مستوى الـ workflow (ج2): المهمة فحص إلزامي فيجب أن تبلّغ نتيجتها في كل طلب.
+# الخطوات الثقيلة مشروطة بخطوة "Detect relevant changes"، وفي غير ذلك تنجح المهمة دون عمل.
 on:
   pull_request:
-    paths: ["app/**", "parent-dashboard/**", ".github/workflows/app.yml"]
   push:
     branches: [main]
-    paths: ["app/**", "parent-dashboard/**", ".github/workflows/app.yml"]
 
 permissions:
   contents: read
@@ -34,9 +34,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          fetch-depth: 0
           persist-credentials: false
 
+      - name: Detect relevant changes (required check always reports; heavy steps run only if needed)
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: .github/scripts/changed-paths.sh '^(app/|parent-dashboard/|docs/security/package-denylist\.txt$|\.github/workflows/app\.yml$|\.github/scripts/)'
+
       - name: Check pinned Flutter version matches app/.flutter-version
+        if: steps.changes.outputs.relevant == 'true'
         run: |
           pinned="$(tr -d '[:space:]' < app/.flutter-version)"
           if [ "$pinned" != "$FLUTTER_VERSION" ]; then
@@ -45,6 +57,7 @@ jobs:
           fi
 
       - name: Install Flutter (official archive, checksum-verified)
+        if: steps.changes.outputs.relevant == 'true'
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
@@ -56,16 +69,23 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
       - name: Disable tool telemetry
+        if: steps.changes.outputs.relevant == 'true'
         run: |
           flutter --disable-analytics
           dart --disable-analytics
           flutter --version
 
       - name: Use JDK 17 (Gradle and the Android build)
+        if: steps.changes.outputs.relevant == 'true'
         run: echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
 
       - name: app/tool/ci.sh --android
+        if: steps.changes.outputs.relevant == 'true'
         env:
           # رموز التصحيح خارج المستودع (السكربت يرفض أي مسار داخله).
           HASSALATI_SYMBOLS_DIR: ${{ runner.temp }}/symbols
         run: app/tool/ci.sh --android
+
+      - name: Nothing to do
+        if: steps.changes.outputs.relevant != 'true'
+        run: echo "No relevant changes in this event; required check passes without running the heavy steps."

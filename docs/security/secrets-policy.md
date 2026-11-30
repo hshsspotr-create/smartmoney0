@@ -3,7 +3,7 @@
 | البند | القيمة |
 |---|---|
 | الحالة | **سارية** (tech-lead). البند 3 (من يصل) والبند 7 (الإبلاغ) يُراجعان مع privacy-officer ضمن TL-01 |
-| التاريخ | 2026-11-29، والتحديث 1 في 2026-11-30 (إغلاق ح2 وم1 وم2 وم6 وت4 وت5 وت6 من `docs/reviews/2026-11-29-foundation-be01-tl02.md`) |
+| التاريخ | 2026-11-29، والتحديث 1 في 2026-11-30 (إغلاق ح2 وم1 وم2 وم6 وت4 وت5 وت6 من `docs/reviews/2026-11-29-foundation-be01-tl02.md`)، والتحديث 2 في 2026-11-30 (ج2 وت3 وت5 من `docs/reviews/2026-11-30-foundation-rereview.md`، والبند 9 وفق القرار 13) |
 | المالك | tech-lead |
 | المراجع | `CLAUDE.md` (لا أسرار داخل المستودع)، `docs/architecture/adr-000-stack.md` البنود 3 و5 و6، `docs/architecture/tasks-lesson-001.md` (TL-02، BE-01، BE-13) |
 | يحجب | BE-01 (يُرفع الحجب بدمج هذه الوثيقة وملفات الإعداد المرافقة) |
@@ -110,8 +110,8 @@
 
 وفحص مكمّل بالاسم في `scripts/security/check-forbidden-files.sh` يرفض ملفات `.jks` و`.keystore` و`.p12` و`.pfx` و`.p8` و`.pem` و`.key` و`.mobileprovision` و`key.properties` و`google-services.json` و`GoogleService-Info.plist` و`.env` و`*.env` وأي ملف داخل مجلد `secrets/` و`*.tfstate*` وملفات حسابات الخدمة ومفاتيح SSH، حتى لو أُضيفت بـ `git add -f`. المطابقة **غير حساسة لحالة الأحرف** (`UPLOAD.JKS` يُرفض)، والأسماء تُقرأ مفصولة بـ NUL مع `core.quotePath=false`، فلا تمر الأسماء العربية أو التي فيها علامة اقتباس أو tab أو سطر جديد. ويغطي السكربت على الأقل كل قسم الأسرار في `.gitignore`. وأي نمط يُضاف إلى ذلك القسم يُضاف إلى السكربت واختباره.
 
-**اختبارات الانحدار** (تعمل في CI على كل طلب دمج):
-- `scripts/security/test-check-forbidden-files.sh`: 34 اسماً ممنوعاً و12 اسماً مسموحاً في الأوضاع الثلاثة، ومنها `مفتاح.jks` و`a"b.p12` وأسماء فيها tab وسطر جديد وحروف كبيرة، وإعادة تسمية إلى اسم ممنوع.
+**اختبارات الانحدار** (تعمل في CI على كل طلب دمج، ومعها `scripts/security/test-changed-paths.sh` لكاشف التغييرات في الفحوص الإلزامية، البند 9.1):
+- `scripts/security/test-check-forbidden-files.sh`: 42 اسماً ممنوعاً و14 اسماً مسموحاً في الأوضاع الثلاثة، ومنها `مفتاح.jks` و`a"b.p12` وأسماء فيها tab وسطر جديد وحروف كبيرة ومسافة أو نقطة في آخرها (`x.jks `)، وإعادة تسمية إلى اسم ممنوع.
 - `scripts/security/test-gitleaks-config.sh`: ما يجب أن تكتشفه القواعد، وما يجب أن تقبله (العناصر النائبة، و`process.env`، و`getProperty` في Gradle، وعلامة `test-only-not-a-secret`).
 
 ### 6.1 قبل الالتزام (على جهاز كل مطوّر)
@@ -147,9 +147,9 @@
 | `.gitleaks.toml` | CI يفحص الطلب بإعداد **الفرع الأساسي** (`git show $BASE_SHA:.gitleaks.toml`)، ثم بإعداد الطلب، ويجب أن ينجح الاثنان. فالطلب يستطيع تقوية القواعد، لا إضعافها. وفي طلب التأسيس، أي حين لا يوجد إعداد في الأساس، تُستخدم القواعد الافتراضية مع تحذير |
 | `.gitleaksignore` | يُقرأ من الفرع الأساسي فقط، وتُحذف نسخة الطلب من شجرة عمل CI قبل الفحص. **ثبت بالتجربة** أن gitleaks 8.30.1 يقرأ `./.gitleaksignore` من مجلد الفحص حتى مع `--gitleaks-ignore-path`، ولهذا الحذف ضروري. تعديله في طلب يظهر تحذيراً، ولا يسري إلا بعد الدمج |
 | `scripts/security/check-forbidden-files.sh` | يُشغّل بنسخة الفرع الأساسي ثم بنسخة الطلب، ويجب أن تنجح الاثنتان |
-| `.github/workflows/*` | لا يمكن حمايته من داخل الـ workflow، فالطلب يشغّل نسخته. الحماية بـ **CODEOWNERS** (`.github/CODEOWNERS`) مع «Require review from Code Owners» في حماية `main` (البند 9) |
+| `.github/workflows/*` و`.github/scripts/*` | لا يمكن حمايتها من داخل الـ workflow، فالطلب يشغّل نسخته. الحماية: **CODEOWNERS** (`.github/CODEOWNERS`) لتوثيق الملكية، وبحساب واحد **تقرير code-reviewer يذكر أي تغيير فيها صراحة** قبل الدمج (البند 9.2). ويُفعّل «Require review from Code Owners» عند انضمام عضو ثانٍ (البند 9.3، القرار 13) |
 
-`.github/CODEOWNERS` يغطي: `.github/`، و`.gitleaks.toml`، و`.gitleaksignore`، و`osv-scanner.toml`، و`.githooks/`، و`scripts/security/`، و`.gitignore`، و`docs/security/`، و`app/tool/ci.sh`.
+`.github/CODEOWNERS` يغطي: `.github/` (ومنه `workflows/` و`scripts/`)، و`.gitleaks.toml`، و`.gitleaksignore`، و`osv-scanner.toml`، و`.githooks/`، و`scripts/security/`، و`.gitignore`، و`docs/security/` (ومنه `package-denylist.txt` صراحة)، و`app/tool/` كاملاً، أي منطق فحوص التطبيق.
 
 **البديل المرفوض:** `pull_request_target`، أي تشغيل الـ workflow من الفرع الأساسي. يحل مشكلة تعديل الـ workflow، لكنه يشغّل في سياق له صلاحيات أعلى، ويحتاج checkout لكود الطلب غير الموثوق داخله. وهذا نمط هجوم معروف، فلا نعتمده.
 
@@ -206,17 +206,55 @@
 
 ## 9. إعدادات GitHub المطلوبة (ينفّذها المؤسس)
 
-لا يمكن ضبطها من ملفات المستودع:
-1. حماية الفرع `main`:
-   - منع الدفع المباشر، وطلب دمج إلزامي.
-   - الفحوص الإلزامية: `gitleaks` و`backend-ci` و`app-ci`.
-   - **«Require review from Code Owners»** (البند 6.5).
-   - منع الدفع القسري، إلا مؤقتاً لتنفيذ البند 7 الخطوة 3.
-   - **ملاحظة:** GitHub لا يسمح لصاحب الطلب بالموافقة على طلبه. وما دام في المستودع حساب GitHub واحد هو مالك CODEOWNERS، فطلباته على هذه الملفات تحتاج تجاوزاً إدارياً (bypass) يُستخدم بوعي ويُذكر سببه في الطلب، أو حساباً ثانياً لـ tech-lead يُضاف إلى CODEOWNERS. **قرار للمؤسس.**
-2. إنشاء بيئة `release` بمراجع إلزامي (المؤسس أو tech-lead) ومقيّدة بالفرع `main`، ووضع أسرار التوقيع فيها فقط.
-3. تفعيل Secret scanning وPush protection من GitHub إن كانت متاحة في خطة الحساب للمستودعات الخاصة، كطبقة إضافية لا بديلاً عن gitleaks.
-4. المصادقة الثنائية إلزامية لكل من له وصول إلى المستودع.
-5. صلاحية `GITHUB_TOKEN` الافتراضية للمسارات: قراءة فقط (Settings > Actions > Workflow permissions).
+المرجع: **القرار 13** في `docs/product/decisions.md`. المؤسس هو الحساب الوحيد في المستودع، ويدمج بصلاحية المدير بعد ثلاثة شروط: نجاح كل الفحوص الإلزامية، واعتماد code-reviewer بتقرير في `docs/reviews/`، واختبار qa-tester.
+
+### 9.1 حماية `main` (الآن، بحساب واحد)
+
+في GitHub: **Settings ← Branches ← Add branch protection rule** (أو Edit إن كانت القاعدة موجودة). Branch name pattern: `main`. ثم:
+
+1. ✔ **Require a pull request before merging**
+   - **Required approvals: 0**. صاحب الطلب لا يستطيع الموافقة على طلبه، والحساب واحد، فأي رقم أكبر من صفر يحوّل كل دمج إلى تجاوز.
+   - ✘ **Require review from Code Owners**: معطّل الآن. بحساب واحد لا يضيف حماية، لأن مالك الكود هو صاحب الطلب نفسه، ويجعل كل طلب يمس ملفاً أمنياً يحتاج تجاوزاً، فيصير التجاوز عادة. يبقى ملف `.github/CODEOWNERS` في المستودع ليوثّق الملكية، ويُفعّل الخيار في 9.3.
+   - ✔ **Dismiss stale pull request approvals when new commits are pushed**
+2. ✔ **Require status checks to pass before merging**
+   - ✔ **Require branches to be up to date before merging**
+   - الفحوص: `gitleaks` و`osv-scan` و`backend-ci` و`app-ci`. لا يظهر الفحص في قائمة البحث إلا بعد أن يعمل مرة واحدة على المستودع، فيُضاف بعد أول طلب دمج يشغّله. هذه الفحوص الأربعة تبلّغ نتيجة في **كل** طلب (ج2)، فلا يبقى طلب معلقاً في حالة «Expected».
+3. ✔ **Require conversation resolution before merging**
+4. ✘ **Do not allow bypassing the above settings**: **معطّل عمداً** حتى يستطيع المؤسس الدمج بصلاحية المدير (القرار 13).
+5. ✘ **Allow force pushes** و✘ **Allow deletions**: معطّلان. يُفعَّل الدفع القسري مؤقتاً لتنفيذ البند 7 الخطوة 3 فقط، ثم يُعطّل فوراً.
+6. **Save changes**.
+
+### 9.2 ما يعوّض غياب المراجع البشري الثاني
+
+صلاحية التجاوز تسمح تقنياً بدمج طلب فشل فحصه. لذلك هذه القواعد ملزمة للمؤسس عند كل دمج:
+
+1. **لا دمج وأي فحص إلزامي فاشل أو معلّق**. التجاوز هو لغياب الموافقة البشرية فقط، لا للفحوص. وإن احتاج فحص إلى تجاوز، فهذا حادث يُسجّل ويُراجع مع tech-lead.
+2. **تقرير code-reviewer في `docs/reviews/`** على الالتزامات نفسها، دون ملاحظات حرجة مفتوحة. ويذكر التقرير صراحة أي تغيير في المسارات المحمية في `.github/CODEOWNERS`: الـ workflows، و`.gitleaks.toml`، و`.gitleaksignore`، و`osv-scanner.toml`، و`scripts/security/`، و`app/tool/`، وقائمة المنع. فهذه هي الملفات التي كان مالك الكود سيراجعها.
+3. **تقرير qa-tester في `docs/qa/`** على البناء نفسه.
+4. **موافقة privacy-officer** لأي مهمة موسومة [PRIV].
+5. وصف طلب الدمج يربط بالتقارير الثلاثة.
+6. الحماية التقنية من إضعاف الفحص من داخل الطلب تعمل دون مراجع بشري: الفحص بإعداد الفرع الأساسي، و`.gitleaksignore` من الأساس فقط (البند 6.5).
+
+### 9.3 متى يُعاد النظر
+
+**عند انضمام عضو ثانٍ إلى الفريق بحساب GitHub** (القرار 13)، يُعدّل في القاعدة نفسها:
+- Required approvals: **1**.
+- ✔ **Require review from Code Owners**، ويُضاف حساب العضو الثاني إلى `.github/CODEOWNERS` إن كان tech-lead.
+- ✔ **Do not allow bypassing the above settings**.
+
+ويُراجع هذا البند أيضاً عند أي حادث يُستخدم فيه التجاوز لفحص فاشل.
+
+### 9.4 إعدادات أخرى
+
+1. **Settings ← Environments ← New environment** باسم `release`:
+   - Required reviewers: المؤسس.
+   - Deployment branches: `main` فقط.
+   - أسرار التوقيع (البند 5) هنا وحدها.
+2. **Settings ← Code security**: فعّل Secret scanning وPush protection إن كانت متاحة للمستودعات الخاصة في خطة الحساب. هذه طبقة إضافية لا بديل عن gitleaks.
+3. **المصادقة الثنائية** على حساب GitHub إلزامية.
+4. **Settings ← Actions ← General ← Workflow permissions**:
+   - **Read repository contents and packages permissions**.
+   - ✘ Allow GitHub Actions to create and approve pull requests.
 
 ## 10. سجل الفحوص
 

@@ -5,6 +5,7 @@
 # عند إضافة حساب GitHub مستقل لـ tech-lead يُضاف هنا.
 
 /.github/                         @hshsspotr-create
+# يشمل .github/workflows/ و.github/scripts/ (changed-paths.sh) و.github/CODEOWNERS نفسه.
 /.gitleaks.toml                   @hshsspotr-create
 /.gitleaksignore                  @hshsspotr-create
 /osv-scanner.toml                 @hshsspotr-create
@@ -12,4 +13,8 @@
 /scripts/security/                @hshsspotr-create
 /.gitignore                       @hshsspotr-create
 /docs/security/                   @hshsspotr-create
-/app/tool/ci.sh                   @hshsspotr-create
+# منطق الفحوص في التطبيق (بوابة الضيف وقائمة المنع والفحوص المعمارية وأداة analyzer وسكربتات البناء).
+# ت3 في المراجعة الثانية: الحماية للمجلد كاملاً لا لـ ci.sh وحده.
+/app/tool/                        @hshsspotr-create
+# المصدر الواحد لقائمة المنع (مذكور صراحة رغم أن docs/security/ يغطيه، حتى لا يُفقد عند إعادة تنظيم المجلد).
+/docs/security/package-denylist.txt @hshsspotr-create
