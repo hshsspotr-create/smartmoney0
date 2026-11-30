@@ -156,7 +156,7 @@
 
 **التنفيذ الآلي (المهمة TL-03):**
 - فحص في CI يُفشل البناء إذا ظهر أي اسم من قائمة المنع في `pubspec.lock` أو في تبعيات Gradle أو CocoaPods المحلولة.
-- فحص الـ manifest المدمج في Android: الأذونات المسموحة فقط `INTERNET` و`ACCESS_NETWORK_STATE`، ووجود `<uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>` (ف4).
+- فحص الـ manifest المدمج في Android: الأذونات المسموحة فقط `INTERNET` و`ACCESS_NETWORK_STATE`، والاستثناء الوحيد هو الإذن الداخلي `<applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` من androidx.core، بمستوى `signature` ومعرّفاً في التطبيق نفسه (ADR-001 إ18، بانتظار تأكيد privacy-officer)، ووجود `<uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>` (ف4).
 - فحص `PrivacyInfo.xcprivacy` وعدم وجود أطر تتبع في iOS.
 - أي حزمة جديدة تمر بمراجعة tech-lead (الصيانة، والترخيص، وهل تتصل بالشبكة، وماذا تجمع) قبل الدمج، وتُسجّل في `docs/security/dependencies.md`.
 
