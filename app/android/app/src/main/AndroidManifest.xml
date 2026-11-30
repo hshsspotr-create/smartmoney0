@@ -2,7 +2,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- الأذونات المسموحة فقط: INTERNET وACCESS_NETWORK_STATE (ف4، ADR-000 البند 6).
-         الفحص tool/checks/check_android_manifest.dart يرفض أي إذن آخر في الـ manifest المدمج. -->
+         الفحص app/tool/bin/check_android_manifest.dart يرفض أي إذن آخر في الـ manifest المدمج
+         (عدا إذن androidx الداخلي DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION بمستوى signature). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 

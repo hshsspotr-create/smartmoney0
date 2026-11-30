@@ -5,7 +5,8 @@
 # على نسخة مؤقتة فيها أصول عيّنة بحجم الميزانية، ثم يطبع الحجم ويحفظ تقريراً.
 #
 # المتطلبات: Android SDK (ANDROID_HOME)، وJava 17+، وملف bundletool-all.jar في
-# BUNDLETOOL_JAR (https://github.com/google/bundletool/releases).
+# BUNDLETOOL_JAR (https://github.com/google/bundletool/releases). إن كان bundletool من
+# Maven دون aapt2 مضمّن، يُؤخذ aapt2 من AAPT2 أو من أحدث build-tools في ANDROID_HOME.
 #
 # الاستخدام:
 #   app/tool/size/measure_android_size.sh               # الهيكل مع أصول العيّنة
@@ -37,7 +38,11 @@ AAB="$PROBE_APP/build/app/outputs/bundle/release/app-release.aab"
 cat > "$WORK/arm64.json" <<'JSON'
 {"supportedAbis": ["arm64-v8a"], "supportedLocales": ["ar"], "screenDensity": 420, "sdkVersion": 26}
 JSON
-java -jar "$BUNDLETOOL_JAR" build-apks --bundle="$AAB" --output="$WORK/app.apks" --overwrite
+# bundletool من Maven (لا الإصدار all من GitHub) لا يضم aapt2، فنمرّر aapt2 من Android SDK.
+AAPT2_ARGS=()
+AAPT2="${AAPT2:-$(ls -d "${ANDROID_HOME:-/nonexistent}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)}"
+[[ -n "$AAPT2" && -x "$AAPT2" ]] && AAPT2_ARGS=(--aapt2="$AAPT2")
+java -jar "$BUNDLETOOL_JAR" build-apks --bundle="$AAB" --output="$WORK/app.apks" --overwrite "${AAPT2_ARGS[@]}"
 REPORT_DIR="$APP_DIR/build/size"
 mkdir -p "$REPORT_DIR"
 {

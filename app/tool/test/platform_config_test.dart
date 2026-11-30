@@ -84,6 +84,30 @@ void main() {
       },
     );
 
+    test('إذن androidx الداخلي بمستوى signature مقبول، وبغيره يُرفض', () {
+      const perm = 'x.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION';
+      final withSig = ok.replaceFirst(
+        '<application',
+        '<permission android:name="$perm" android:protectionLevel="signature" />\n'
+            '<uses-permission android:name="$perm" />\n<application',
+      );
+      expect(checkMergedManifest(withSig), isEmpty);
+      final notSig = withSig.replaceFirst('"signature"', '"normal"');
+      expect(checkMergedManifest(notSig), hasLength(1));
+      final otherPkg = ok.replaceFirst(
+        '<application',
+        '<permission android:name="y.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" android:protectionLevel="signature" />\n'
+            '<uses-permission android:name="y.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />\n<application',
+      );
+      expect(checkMergedManifest(otherPkg), hasLength(1));
+    });
+
+    test('الـ manifest المدمج الحقيقي إن وُجد (بعد بناء release)', () {
+      final m = findMergedReleaseManifest(appRoot);
+      if (m == null) return;
+      expect(checkMergedManifest(m.readAsStringSync()), isEmpty);
+    });
+
     test('minSdk مختلف يُرفض', () {
       final bad = ok.replaceFirst('minSdkVersion="26"', 'minSdkVersion="24"');
       expect(checkMergedManifest(bad), hasLength(1));

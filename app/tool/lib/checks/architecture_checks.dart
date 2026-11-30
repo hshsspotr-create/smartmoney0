@@ -45,7 +45,8 @@ const Set<String> guestAllowedDartLibraries = <String>{
   'dart:core',
   'dart:math',
   'dart:typed_data',
-  'dart:ui',
+  // dart:ui غير مسموح (المراجعة الثانية FE-م6): منه `PlatformDispatcher.sendPlatformMessage`
+  // يخاطب أي plugin أصلي. ما يحتاجه الضيف (Color وTextDirection...) يصله عبر package:flutter.
 };
 
 /// **قائمة سماح** للحزم الخارجية التي يصل إليها الضيف (مباشرة أو عبر ملفات محلية).
@@ -85,6 +86,20 @@ const Set<String> guestForbiddenIdentifiers = <String>{
   'UiKitView',
   'AppKitView',
   'HtmlElementView',
+  // رسائل المنصة الخام: الطبقة التي يُبنى عليها MethodChannel (المراجعة الثانية FE-م6)
+  'PlatformDispatcher',
+  'platformDispatcher',
+  'SingletonFlutterWindow',
+  'sendPlatformMessage',
+  'sendPortPlatformMessage',
+  'onPlatformMessage',
+  'setMessageHandler',
+  'setMockMessageHandler',
+  'channelBuffers',
+  'ChannelBuffers',
+  'BackgroundIsolateBinaryMessenger',
+  'PlatformMessageCallback',
+  'PlatformMessageResponseCallback',
   // خارج التطبيق
   'Clipboard',
 };
@@ -456,6 +471,52 @@ List<Violation> checkBannedPackages(
   return violations;
 }
 
+/// يقرأ `اسم ← إصدار` من ملف pubspec.lock.
+Map<String, String> readLockVersions(String lock) {
+  final out = <String, String>{};
+  final entry = RegExp(
+    r'^  ([a-z0-9_]+):\n(?:    .*\n)*?    version: "([^"]+)"',
+    multiLine: true,
+  );
+  for (final m in entry.allMatches(lock)) {
+    out[m.group(1)!] = m.group(2)!;
+  }
+  return out;
+}
+
+/// قفل `packages/core` ملتزم ويُفرض بـ `--enforce-lockfile` (المراجعة الثانية ت6).
+/// كل حزمة فيه موجودة في قفل التطبيق يجب أن تكون بالإصدار نفسه، حتى يُحلَّل core
+/// ويُختبر على الحل نفسه الذي يُبنى به التطبيق.
+List<Violation> checkCoreLockMatchesApp(Directory appRoot) {
+  final appLock = File('${appRoot.path}/pubspec.lock');
+  final coreLock = File('${appRoot.path}/packages/core/pubspec.lock');
+  if (!coreLock.existsSync()) {
+    return const <Violation>[
+      Violation(
+        'core-lock',
+        'packages/core/pubspec.lock غير موجود (يجب التزامه، ت6)',
+      ),
+    ];
+  }
+  if (!appLock.existsSync()) return const <Violation>[];
+  final app = readLockVersions(appLock.readAsStringSync());
+  final core = readLockVersions(coreLock.readAsStringSync());
+  final v = <Violation>[];
+  core.forEach((name, version) {
+    final inApp = app[name];
+    if (inApp != null && inApp != version) {
+      v.add(
+        Violation(
+          'core-lock',
+          'packages/core/pubspec.lock: $name $version، وفي app/pubspec.lock $inApp. '
+              'وحّد الإصدار (flutter pub get في packages/core بعد app)',
+        ),
+      );
+    }
+  });
+  return v;
+}
+
 // ---------------------------------------------------------------------------
 // 5. تثبيت إصدار Flutter
 // ---------------------------------------------------------------------------
@@ -515,6 +576,7 @@ List<Violation> runAllArchitectureChecks(Directory appRoot) => <Violation>[
   ...checkLocalUris(appRoot),
   ...checkNoStateRestoration(appRoot),
   ...checkBannedPackages(appRoot),
+  ...checkCoreLockMatchesApp(appRoot),
   ...checkFlutterVersion(appRoot),
 ];
 

@@ -19,7 +19,7 @@ esac
 
 echo "== pub get (القفل ملزم)"
 flutter pub get --enforce-lockfile
-(cd packages/core && flutter pub get)
+(cd packages/core && flutter pub get --enforce-lockfile)   # قفل core ملتزم ويطابق قفل app (يفحصه check_architecture)
 (cd tool && flutter pub get --enforce-lockfile)
 
 echo "== الترجمة المولّدة مطابقة لملفات ARB"

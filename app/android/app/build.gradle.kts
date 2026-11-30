@@ -23,17 +23,25 @@ val releaseSigning: Properties? =
     }
 
 val allowDebugSigning: Boolean = System.getenv("HASSALATI_ALLOW_DEBUG_SIGNING") == "1"
-val releaseTaskRequested: Boolean =
-    gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
-if (releaseSigning == null && releaseTaskRequested) {
-    if (!allowDebugSigning) {
-        throw GradleException(
-            "Release build refused: HASSALATI_SIGNING_PROPERTIES is not set. " +
-                "Debug signing is allowed only for size measurement / CI verification " +
-                "(HASSALATI_ALLOW_DEBUG_SIGNING=1). See app/README.md.",
+// الحارس مربوط بالـ variant لا باسم المهمة المطلوبة (المراجعة الثانية ت2): أي مهمة في
+// الرسم البياني تخص release في هذا المشروع (assemble وbuild وbundle وpackageRelease...)
+// تُفشل البناء دون ملف توقيع، إلا مع العلم الصريح.
+gradle.taskGraph.whenReady {
+    val releaseTasks =
+        allTasks.filter { it.path.startsWith("${project.path}:") && it.name.contains("Release") }
+    if (releaseSigning == null && releaseTasks.isNotEmpty()) {
+        if (!allowDebugSigning) {
+            throw GradleException(
+                "Release build refused: HASSALATI_SIGNING_PROPERTIES is not set " +
+                    "(release tasks: ${releaseTasks.take(3).joinToString { it.name }}...). " +
+                    "Debug signing is allowed only for size measurement / CI verification " +
+                    "(HASSALATI_ALLOW_DEBUG_SIGNING=1). See app/README.md.",
+            )
+        }
+        logger.warn(
+            "WARNING: release build signed with the DEBUG key (HASSALATI_ALLOW_DEBUG_SIGNING=1). Do not distribute.",
         )
     }
-    logger.warn("WARNING: release build signed with the DEBUG key (HASSALATI_ALLOW_DEBUG_SIGNING=1). Do not distribute.")
 }
 
 // قفل تبعيات Gradle (TL-03): android/app/gradle.lockfile يُنشأ بـ
@@ -84,11 +92,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            // دفاع ثانٍ: دون ملف توقيع ودون العلم لا يُعيَّن أي توقيع لـ release.
             signingConfig =
-                if (releaseSigning != null) {
-                    signingConfigs.getByName("release")
-                } else {
-                    signingConfigs.getByName("debug")
+                when {
+                    releaseSigning != null -> signingConfigs.getByName("release")
+                    allowDebugSigning -> signingConfigs.getByName("debug")
+                    else -> null
                 }
         }
     }

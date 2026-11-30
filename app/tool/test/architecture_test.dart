@@ -202,6 +202,68 @@ void main() {
         });
       });
 
+      group('المراجعة الثانية FE-م6: رسائل المنصة الخام', () {
+        test('ملف المراجع n1.dart (dart:ui وsendPlatformMessage)', () {
+          final root = _fixture({
+            'lib/guest/n1.dart':
+                "import 'dart:typed_data';\n"
+                "import 'dart:ui';\n"
+                '\n'
+                'void saveGuestProgress() {\n'
+                '  PlatformDispatcher.instance.sendPlatformMessage(\n'
+                "    'plugins.flutter.io/shared_preferences',\n"
+                '    ByteData(8),\n'
+                '    (ByteData? reply) {},\n'
+                '  );\n'
+                '}\n',
+          });
+          final text = _guest(root).map((v) => v.message).join('\n');
+          expect(text, contains('dart:ui'));
+          expect(text, contains('PlatformDispatcher'));
+          expect(text, contains('sendPlatformMessage'));
+        });
+
+        const cases = <String, String>{
+          'channelBuffers': "Future<void> f(ByteData d) => ServicesBinding.instance.channelBuffers.push('x', d, (_) {});",
+          'platformDispatcher': "Future<void> f() async { await WidgetsBinding.instance.platformDispatcher.sendPlatformMessage('x', null, null); }",
+          'setMessageHandler':
+              'void f(BinaryMessengerLike m) { m.setMessageHandler(null); }',
+          'ChannelBuffers': 'ChannelBuffers? b;',
+          'BackgroundIsolateBinaryMessenger':
+              'final m = BackgroundIsolateBinaryMessenger.instance;',
+          'onPlatformMessage':
+              'void f(Object w) { (w as dynamic).onPlatformMessage; }',
+        };
+        cases.forEach((name, code) {
+          test(name, () {
+            final root = _fixture({
+              'lib/guest/a.dart':
+                  "import 'package:flutter/services.dart';\n$code\n",
+            });
+            final text = _guest(root).map((v) => v.message).join('\n');
+            expect(text, contains(name));
+          });
+        });
+
+        test('ui.window.sendPlatformMessage عبر بادئة', () {
+          final root = _fixture({
+            'lib/guest/a.dart':
+                "import 'package:flutter/widgets.dart' as ui;\n"
+                "void f() { ui.window.sendPlatformMessage('x', null, null); }\n",
+          });
+          expect(_guest(root), hasLength(1));
+        });
+
+        test('rootBundle للأصول المضمّنة مسموح', () {
+          final root = _fixture({
+            'lib/guest/a.dart':
+                "import 'package:flutter/services.dart';\n"
+                "Future<void> f() => rootBundle.load('x');\n",
+          });
+          expect(_guest(root), isEmpty);
+        });
+      });
+
       test('عبر ملف محلي خارج الضيف أيضاً', () {
         final root = _fixture({
           'lib/guest/a.dart': "import '../widgets/pic.dart';\n",
@@ -367,6 +429,36 @@ void main() {
     test('غياب ملف القائمة مخالفة', () {
       final root = _fixture({});
       expect(checkBannedPackages(root), hasLength(1));
+    });
+  });
+
+  group('قفل core يطابق قفل التطبيق (ت6)', () {
+    String lock(String v) =>
+        'packages:\n'
+        '  meta:\n'
+        '    dependency: transitive\n'
+        '    description:\n'
+        '      name: meta\n'
+        '    source: hosted\n'
+        '    version: "$v"\n'
+        'sdks:\n';
+
+    test('مطابق', () {
+      final root = _fixture({
+        'pubspec.lock': lock('1.19.0'),
+        'packages/core/pubspec.lock': lock('1.19.0'),
+      });
+      expect(checkCoreLockMatchesApp(root), isEmpty);
+    });
+
+    test('إصدار مختلف أو قفل مفقود يُرفض', () {
+      final root = _fixture({
+        'pubspec.lock': lock('1.19.0'),
+        'packages/core/pubspec.lock': lock('1.20.0'),
+      });
+      expect(checkCoreLockMatchesApp(root), hasLength(1));
+      final missing = _fixture({'pubspec.lock': lock('1.19.0')});
+      expect(checkCoreLockMatchesApp(missing), hasLength(1));
     });
   });
 

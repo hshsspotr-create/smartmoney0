@@ -154,8 +154,9 @@ List<Violation> checkMergedManifest(String manifestWithComments) {
   final v = <Violation>[
     ..._checkApplicationAttributes(manifest, 'merged manifest'),
   ];
+  final internal = appInternalSignaturePermission(manifest);
   for (final p in declaredPermissions(manifest)) {
-    if (!allowedAndroidPermissions.contains(p)) {
+    if (!allowedAndroidPermissions.contains(p) && p != internal) {
       v.add(
         Violation(
           'android-manifest',
@@ -198,6 +199,28 @@ List<Violation> checkMergedManifest(String manifestWithComments) {
     }
   }
   return v;
+}
+
+/// إذن داخلي يضيفه androidx.core (1.9+) لكل تطبيق: `<package>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
+/// يُعرَّف في التطبيق نفسه بمستوى `signature`، فلا يمنح أي وصول لبيانات أو أجهزة، وإنما
+/// يحمي المستقبِلات الديناميكية غير المُصدَّرة على Android 8-12 (ContextCompat.registerReceiver).
+/// يُقبل فقط إن كان معرَّفاً في الـ manifest نفسه باسم الحزمة وبمستوى signature.
+/// ظهر في أول بناء حقيقي (FE-01)، ويُبلَّغ tech-lead وprivacy-officer لتوثيقه مع ف4.
+String? appInternalSignaturePermission(String manifest) {
+  final pkg = RegExp(
+    r'<manifest\b[^>]*\bpackage="([^"]+)"',
+    dotAll: true,
+  ).firstMatch(manifest)?.group(1);
+  if (pkg == null) return null;
+  final name = '$pkg.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION';
+  final declared = RegExp(r'<permission\b([^>]*)>', dotAll: true)
+      .allMatches(manifest)
+      .any((m) {
+        final body = m.group(1)!;
+        return _nameAttr.firstMatch(body)?.group(1) == name &&
+            _attr(body, 'android:protectionLevel') == 'signature';
+      });
+  return declared ? name : null;
 }
 
 /// `res/xml/data_extraction_rules.xml`: يجب أن يستثني كل النطاقات في

@@ -29,7 +29,7 @@ tool/size/measure_android_size.sh [--no-sample-assets]   # bundletool get-size t
 tool/size/measure_ios_size.sh [--no-sample-assets]       # App Thinning Size Report (macOS وXcode وHASSALATI_IOS_TEAM_ID)
 (cd tool && dart run bin/check_architecture.dart)        # الفحوص وحدها
 ```
-- **التوقيع (م3):** بناء release دون `HASSALATI_SIGNING_PROPERTIES` (ملف خارج المستودع، TL-02) **يُرفض** في Gradle وفي السكربت. الاستثناء الوحيد `HASSALATI_ALLOW_DEBUG_SIGNING=1`، ويضبطه `ci.sh --android` وسكربت قياس Android فقط، ومخرجه لا يُوزّع.
+- **التوقيع (م3):** بناء release دون `HASSALATI_SIGNING_PROPERTIES` (ملف خارج المستودع، TL-02) **يُرفض** في Gradle وفي السكربت. حارس Gradle مربوط بأي مهمة release في الرسم البياني (`assemble` و`build` و`bundle` و`*Release`)، لا باسم المهمة المطلوبة. الاستثناء الوحيد `HASSALATI_ALLOW_DEBUG_SIGNING=1`، ويضبطه `ci.sh --android` وسكربت قياس Android فقط، ومخرجه لا يُوزّع.
 - رموز التصحيح ونسخة `mapping.txt` من R8 تُكتب في `$HASSALATI_SYMBOLS_DIR` (الافتراضي `~/.hassalati/symbols`). السكربت يرفض أي مسار داخل المستودع قبل إنشائه.
 - أصول القياس العيّنة تُنشأ في نسخة مؤقتة خارج المستودع (`tool/size/make_probe_copy.sh`)، دون ملفات التوقيع أو `local.properties`.
 
@@ -44,8 +44,11 @@ tool/size/measure_ios_size.sh [--no-sample-assets]       # App Thinning Size Rep
 
 `tool/bin/check_android_manifest.dart` يفحص الـ manifest **المدمج** بعد البناء، ومنه قائمة سماح للمكوّنات (`<service>` و`<receiver>` و`<provider>`). القائمة أولية وتُراجع عند أول بناء حقيقي.
 
+## ملفات القفل
+- `pubspec.lock` و`packages/core/pubspec.lock` و`tool/pubspec.lock` ملتزمة، وكلها تُحلّ بـ `--enforce-lockfile` في CI. قفل core يجب أن يطابق إصدارات قفل app (فحص `core-lock`). لتحديثه: `cp pubspec.lock packages/core/pubspec.lock && (cd packages/core && flutter pub get)`.
+
 ## ملفات القفل الأصلية (TL-03)
-- **Gradle:** `dependencyLocking { lockAllConfigurations() }` مفعّل في `android/app/build.gradle.kts`. لم يُنشأ `android/app/gradle.lockfile` بعد، لأن AGP يحتاج Android SDK لتهيئة المشروع وهو غير متاح في بيئة FE-01. على أول بيئة فيها SDK: `cd android && ./gradlew :app:dependencies --write-locks` ثم التزام الملف. حتى ذلك الحين يعمل البناء دون قفل (الوضع الافتراضي لا يفشل عند غياب الملف).
+- **Gradle:** `dependencyLocking { lockAllConfigurations() }` مفعّل، و`android/app/gradle.lockfile` مولّد بـ `cd android && ./gradlew :app:dependencies --write-locks` وملتزم. يُعاد توليده عند أي تغيير في Flutter أو AGP أو Kotlin، ويفحصه `check_architecture` بأنماط maven.
 - **CocoaPods:** يُلتزم `ios/Podfile.lock` بعد أول `pod install` على Mac. لا توجد pods اليوم (لا حزم أصلية).
 
 ## الاتجاه
