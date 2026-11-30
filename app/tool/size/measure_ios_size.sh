@@ -10,7 +10,12 @@ set -euo pipefail
 source "$(dirname "$0")/../lib.sh"
 [[ "$(uname)" == Darwin ]] || die "قياس iOS يحتاج macOS وXcode"
 require_pinned_flutter
-[[ -n "${HASSALATI_IOS_TEAM_ID:-}" ]] || die "اضبط HASSALATI_IOS_TEAM_ID"
+[[ "${HASSALATI_IOS_TEAM_ID:-}" =~ ^[A-Z0-9]{10}$ ]] || die "HASSALATI_IOS_TEAM_ID يجب أن يكون 10 أحرف كبيرة أو أرقام (ت6)"
+disable_tool_analytics
+case "${1:-}" in
+  ""|--no-sample-assets) ;;
+  *) die "وسيط غير معروف: $1" ;;
+esac
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/hassalati-ios-size-XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -18,7 +23,7 @@ PROBE_APP="$("$(dirname "$0")/make_probe_copy.sh" "$WORK/src" "${1:-}" | tail -1
 SYMBOLS="$(symbols_dir_for ios-size-probe)"
 sed "s/__TEAM_ID__/$HASSALATI_IOS_TEAM_ID/" "$(dirname "$0")/ExportOptions-size.plist.template" > "$WORK/ExportOptions.plist"
 
-(cd "$PROBE_APP" && flutter pub get >/dev/null && \
+(cd "$PROBE_APP" && flutter pub get --enforce-lockfile >/dev/null && \
   flutter build ipa --release --obfuscate --split-debug-info="$SYMBOLS" \
     --export-options-plist="$WORK/ExportOptions.plist")
 

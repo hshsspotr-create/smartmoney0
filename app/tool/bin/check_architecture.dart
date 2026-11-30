@@ -1,20 +1,18 @@
-// فحوص FE-01 المعمارية. تُشغَّل في CI من مجلد app/:
+// فحوص FE-01 المعمارية وفحوص إعداد المنصتين. تُشغَّل من `app/tool/ci.sh`، أو:
 //
-//   dart run tool/checks/check_architecture.dart
+//   (cd app/tool && dart run bin/check_architecture.dart [مسار-app])
 //
-// تخرج بالرمز 1 عند أي مخالفة. التفاصيل في tool/checks/src/.
+// تخرج بالرمز 1 عند أي مخالفة.
 
 import 'dart:io';
 
-import 'src/architecture_checks.dart';
-import 'src/platform_checks.dart';
+import 'package:hassalati_tool/app_root.dart';
+import 'package:hassalati_tool/hassalati_checks.dart';
 
 void main(List<String> args) {
-  final appRoot = Directory(
-    args.isNotEmpty ? args.first : Directory.current.path,
-  );
+  final appRoot = resolveAppRoot(args);
   if (!File('${appRoot.path}/pubspec.yaml').existsSync()) {
-    stderr.writeln('شغّل الفحص من مجلد app/ أو مرّر مساره.');
+    stderr.writeln('مجلد التطبيق غير صحيح: ${appRoot.path}');
     exit(2);
   }
   final violations = <Violation>[

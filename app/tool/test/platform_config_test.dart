@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-
-import '../tool/checks/src/platform_checks.dart';
+import 'package:hassalati_tool/hassalati_checks.dart';
 
 void main() {
-  final appRoot = Directory.current;
+  // `flutter test` يُشغَّل من `app/tool/`.
+  final appRoot = Directory.current.parent;
   String read(String rel) => File('${appRoot.path}/$rel').readAsStringSync();
 
   test('إعداد المنصتين في المصدر سليم', () {
@@ -30,6 +30,7 @@ void main() {
     <application android:allowBackup="false" android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true">
+        <activity android:name="org.smartmoney.hassalati.MainActivity" android:exported="true" />
     </application>
 </manifest>''';
 
@@ -56,6 +57,33 @@ void main() {
       expect(checkMergedManifest(bad), hasLength(1));
     });
 
+    test('مكوّن تضيفه مكتبة دون مراجعة يُرفض (ت2)', () {
+      final bad = ok.replaceFirst(
+        '</application>',
+        '<service android:name="com.vendor.tracking.SyncService"/>\n</application>',
+      );
+      expect(checkMergedManifest(bad), hasLength(1));
+    });
+
+    test(
+      'إذن داخل تعليق XML لا يُحسب، وقيمة في تعليق لا تُخفي الحقيقية (ت1)',
+      () {
+        final commented = ok.replaceFirst(
+          '<application',
+          '<!-- <uses-permission android:name="android.permission.CAMERA"/> -->\n<application',
+        );
+        expect(checkMergedManifest(commented), isEmpty);
+        final hidden = ok
+            .replaceFirst('allowBackup="false"', 'allowBackup="true"')
+            .replaceFirst(
+              '<application',
+              '<!-- <application android:allowBackup="false" android:fullBackupContent="false" '
+                  'android:dataExtractionRules="@xml/x" android:enableOnBackInvokedCallback="true"> -->\n<application',
+            );
+        expect(checkMergedManifest(hidden), hasLength(1));
+      },
+    );
+
     test('minSdk مختلف يُرفض', () {
       final bad = ok.replaceFirst('minSdkVersion="26"', 'minSdkVersion="24"');
       expect(checkMergedManifest(bad), hasLength(1));
@@ -77,9 +105,26 @@ void main() {
     expect(checkDataExtractionRules(include), hasLength(1));
   });
 
-  test('Gradle: minSdk 26 وR8', () {
+  test('Gradle: minSdk 26 وR8 وحارس توقيع debug', () {
     final gradle = read('android/app/build.gradle.kts');
     expect(checkAndroidGradle(gradle), isEmpty);
+    // ت1: قيمة صحيحة في تعليق لا تُخفي قيمة خاطئة.
+    expect(
+      checkAndroidGradle(
+        gradle.replaceFirst(
+          'minSdk = 26',
+          '// minSdk = 26\n        minSdk = 24',
+        ),
+      ),
+      hasLength(1),
+    );
+    // م3: إزالة الحارس تُرفض.
+    expect(
+      checkAndroidGradle(
+        gradle.replaceAll('HASSALATI_ALLOW_DEBUG_SIGNING', 'X'),
+      ),
+      hasLength(1),
+    );
     expect(
       checkAndroidGradle(
         gradle.replaceFirst('minSdk = 26', 'minSdk = flutter.minSdkVersion'),
@@ -117,6 +162,62 @@ void main() {
         plist.replaceFirst(
           '<dict>',
           '<dict><key>UIBackgroundModes</key><array/>',
+        ),
+      ),
+      hasLength(1),
+    );
+  });
+
+  test('MainActivity: shouldRestoreAndSaveState() = false (م2)', () {
+    final kt = read(
+      'android/app/src/main/kotlin/org/smartmoney/hassalati/MainActivity.kt',
+    );
+    expect(checkMainActivity(kt), isEmpty);
+    expect(
+      checkMainActivity(
+        kt.replaceFirst(
+          RegExp(r'override fun shouldRestoreAndSaveState[^\n]*'),
+          '',
+        ),
+      ),
+      hasLength(1),
+    );
+    expect(
+      checkMainActivity(
+        'class MainActivity : FlutterActivity() {\n'
+        '    // override fun shouldRestoreAndSaveState(): Boolean = false\n'
+        '}\n',
+      ),
+      hasLength(1),
+    );
+  });
+
+  test('iOS: restorationIdentifier ممنوع في Runner (م2)', () {
+    final dir = Directory.systemTemp.createTempSync('fe01_ios_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final runner = Directory('${dir.path}/ios/Runner')
+      ..createSync(recursive: true);
+    File('${runner.path}/Main.storyboard').writeAsStringSync(
+      '<viewController restorationIdentifier="main" id="BYZ"/>',
+    );
+    File('${runner.path}/A.swift')
+        .writeAsStringSync('// restorationIdentifier\nlet x = 1\n');
+    expect(checkIosRestoration(runner), hasLength(1));
+    expect(
+      checkIosRestoration(Directory('${appRoot.path}/ios/Runner')),
+      isEmpty,
+    );
+  });
+
+  test('PrivacyInfo.xcprivacy: لا تتبع ولا بيانات مجمّعة (ت9)', () {
+    final plist = read('ios/Runner/PrivacyInfo.xcprivacy');
+    expect(checkPrivacyManifest(plist), isEmpty);
+    expect(checkPrivacyManifest(null), hasLength(1));
+    expect(
+      checkPrivacyManifest(
+        plist.replaceFirst(
+          RegExp(r'<key>NSPrivacyTracking</key>\s*<false/>'),
+          '<key>NSPrivacyTracking</key><true/>',
         ),
       ),
       hasLength(1),

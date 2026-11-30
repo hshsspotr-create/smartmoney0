@@ -1,14 +1,16 @@
 // فحوص إعداد المنصتين لـ FE-01:
-//  - Android: minSdk 26، والأذونات، وإزالة AD_ID، والنسخ الاحتياطي، والرجوع التنبئي.
-//  - iOS: IPHONEOS_DEPLOYMENT_TARGET = 15.0 في كل الإعدادات، ولا UIBackgroundModes.
+//  - Android: minSdk 26، والأذونات، وإزالة AD_ID، والنسخ الاحتياطي، والرجوع التنبئي،
+//    وتعطيل حفظ حالة الاستعادة في MainActivity (م2)، ورفض توقيع debug الصامت (م3).
+//  - iOS: الهدف 15.0، ولا UIBackgroundModes، ولا restorationIdentifier (م2)،
+//    وPrivacyInfo.xcprivacy دون تتبع (ت9).
 //
-// تعمل على ملفات المصدر دائماً، وعلى الـ manifest المدمج بعد بناء Android
-// (`check_android_manifest.dart --merged`). التحليل بتعابير نمطية لأن الملفات
+// تُزال تعليقات XML وKotlin قبل المطابقة (ت1). التحليل بتعابير نمطية لأن الملفات
 // مولّدة بصيغة ثابتة، حتى لا نضيف حزمة XML تحتاج مراجعة تبعيات.
 
 import 'dart:io';
 
 import 'architecture_checks.dart' show Violation;
+import 'dart_sources.dart' show stripCStyleComments, stripXmlComments;
 
 const int requiredMinSdk = 26;
 const String requiredIosTarget = '15.0';
@@ -20,6 +22,16 @@ const Set<String> allowedAndroidPermissions = <String>{
 };
 
 const String adIdPermission = 'com.google.android.gms.permission.AD_ID';
+
+/// المكوّنات المسموحة في الـ manifest المدمج (ت2). أي `<service>` أو
+/// `<receiver>` أو `<provider>` أو `<activity>` آخر تضيفه مكتبة يُرفض حتى يُراجع.
+/// القائمة أولية: تُراجع عند أول بناء حقيقي (لم يُبنَ بعد في FE-01).
+const Set<String> allowedAndroidComponents = <String>{
+  'org.smartmoney.hassalati.MainActivity',
+  '.MainActivity',
+  'androidx.startup.InitializationProvider',
+  'androidx.profileinstaller.ProfileInstallReceiver',
+};
 
 /// نطاقات النسخ الاحتياطي التي يجب استثناؤها كلها (ف5).
 const List<String> backupDomains = <String>[
@@ -39,19 +51,15 @@ final RegExp _usesPermission = RegExp(
   dotAll: true,
 );
 final RegExp _nameAttr = RegExp(r'android:name\s*=\s*"([^"]+)"');
+final RegExp _toolsRemove = RegExp(r'tools:node\s*=\s*"remove"');
 
-String? _attr(String tagBody, String attr) {
-  final m = RegExp('$attr\\s*=\\s*"([^"]*)"').firstMatch(tagBody);
-  return m?.group(1);
-}
+String? _attr(String tagBody, String attr) =>
+    RegExp('$attr\\s*=\\s*"([^"]*)"').firstMatch(tagBody)?.group(1);
 
-String? _applicationTag(String manifest) {
-  final m = RegExp(
-    r'<application\b([^>]*)>',
-    dotAll: true,
-  ).firstMatch(manifest);
-  return m?.group(1);
-}
+String? _applicationTag(String manifest) => RegExp(
+  r'<application\b([^>]*)>',
+  dotAll: true,
+).firstMatch(manifest)?.group(1);
 
 List<Violation> _checkApplicationAttributes(String manifest, String label) {
   final v = <Violation>[];
@@ -92,27 +100,28 @@ List<String> declaredPermissions(
   String manifest, {
   bool includeRemoved = false,
 }) {
+  final code = stripXmlComments(manifest);
   final result = <String>[];
-  for (final m in _usesPermission.allMatches(manifest)) {
+  for (final m in _usesPermission.allMatches(code)) {
     final body = m.group(1)!;
     final name = _nameAttr.firstMatch(body)?.group(1);
     if (name == null) continue;
-    final removed = RegExp(r'tools:node\s*=\s*"remove"').hasMatch(body);
-    if (removed && !includeRemoved) continue;
+    if (_toolsRemove.hasMatch(body) && !includeRemoved) continue;
     result.add(name);
   }
   return result;
 }
 
 /// الـ manifest المصدر `android/app/src/main/AndroidManifest.xml`.
-List<Violation> checkSourceManifest(String manifest) {
+List<Violation> checkSourceManifest(String manifestWithComments) {
+  final manifest = stripXmlComments(manifestWithComments);
   final v = <Violation>[
     ..._checkApplicationAttributes(manifest, 'main manifest'),
   ];
   final adIdRemoved = _usesPermission.allMatches(manifest).any((m) {
     final body = m.group(1)!;
     return _nameAttr.firstMatch(body)?.group(1) == adIdPermission &&
-        RegExp(r'tools:node\s*=\s*"remove"').hasMatch(body);
+        _toolsRemove.hasMatch(body);
   });
   if (!adIdRemoved) {
     v.add(
@@ -140,7 +149,8 @@ List<Violation> checkSourceManifest(String manifest) {
 }
 
 /// الـ manifest المدمج بعد البناء (يشمل ما تضيفه المكتبات).
-List<Violation> checkMergedManifest(String manifest) {
+List<Violation> checkMergedManifest(String manifestWithComments) {
+  final manifest = stripXmlComments(manifestWithComments);
   final v = <Violation>[
     ..._checkApplicationAttributes(manifest, 'merged manifest'),
   ];
@@ -172,12 +182,28 @@ List<Violation> checkMergedManifest(String manifest) {
       ),
     );
   }
+  final component = RegExp(
+    r'<(activity|activity-alias|service|receiver|provider)\b([^>]*)>',
+    dotAll: true,
+  );
+  for (final m in component.allMatches(manifest)) {
+    final name = _nameAttr.firstMatch(m.group(2)!)?.group(1);
+    if (name != null && !allowedAndroidComponents.contains(name)) {
+      v.add(
+        Violation(
+          'android-manifest',
+          'merged manifest: <${m.group(1)}> غير مراجَع $name (ت2: أي مكوّن تضيفه مكتبة يحتاج مراجعة)',
+        ),
+      );
+    }
+  }
   return v;
 }
 
 /// `res/xml/data_extraction_rules.xml`: يجب أن يستثني كل النطاقات في
 /// cloud-backup وdevice-transfer معاً.
-List<Violation> checkDataExtractionRules(String xml) {
+List<Violation> checkDataExtractionRules(String xmlWithComments) {
+  final xml = stripXmlComments(xmlWithComments);
   final v = <Violation>[];
   for (final section in <String>['cloud-backup', 'device-transfer']) {
     final m = RegExp(
@@ -213,15 +239,21 @@ List<Violation> checkDataExtractionRules(String xml) {
   return v;
 }
 
-/// `android/app/build.gradle.kts`: minSdk 26 صراحة، وR8 وتقليص الموارد في release.
-List<Violation> checkAndroidGradle(String gradle) {
+/// `android/app/build.gradle.kts`: minSdk 26 صراحة، وR8 وتقليص الموارد في release،
+/// ورفض توقيع debug دون علم صريح (م3).
+List<Violation> checkAndroidGradle(String gradleWithComments) {
+  final gradle = stripCStyleComments(gradleWithComments);
   final v = <Violation>[];
-  final minSdk = RegExp(r'minSdk\s*=\s*(\S+)').firstMatch(gradle)?.group(1);
-  if (minSdk != '$requiredMinSdk') {
+  final minSdks = RegExp(r'\bminSdk\s*=\s*(\S+)')
+      .allMatches(gradle)
+      .map((m) => m.group(1))
+      .toList();
+  if (minSdks.length != 1 || minSdks.single != '$requiredMinSdk') {
     v.add(
       Violation(
         'android-gradle',
-        'minSdk = ${minSdk ?? '(غير موجود)'}، المطلوب $requiredMinSdk صراحة (ADR-001 س13)',
+        'minSdk = ${minSdks.isEmpty ? '(غير موجود)' : minSdks.join('، ')}، '
+            'المطلوب $requiredMinSdk صراحة ومرة واحدة (ADR-001 س13)',
       ),
     );
   }
@@ -243,7 +275,33 @@ List<Violation> checkAndroidGradle(String gradle) {
       ),
     );
   }
+  if (!RegExp(r'System\.getenv\("HASSALATI_ALLOW_DEBUG_SIGNING"\)')
+          .hasMatch(gradle) ||
+      !RegExp(r'throw\s+GradleException\(').hasMatch(gradle)) {
+    v.add(
+      const Violation(
+        'android-gradle',
+        'لا حارس يرفض توقيع release بمفتاح debug دون HASSALATI_ALLOW_DEBUG_SIGNING=1 (م3)',
+      ),
+    );
+  }
   return v;
+}
+
+/// `MainActivity.kt`: لا يحفظ المحرك حالة الاستعادة في onSaveInstanceState (م2، ف1).
+List<Violation> checkMainActivity(String kotlinWithComments) {
+  final kotlin = stripCStyleComments(kotlinWithComments);
+  final ok = RegExp(
+    r'override\s+fun\s+shouldRestoreAndSaveState\s*\(\s*\)\s*(?::\s*Boolean\s*)?=\s*false\b',
+  ).hasMatch(kotlin);
+  return ok
+      ? const <Violation>[]
+      : const <Violation>[
+          Violation(
+            'android-restoration',
+            'MainActivity لا تعيد shouldRestoreAndSaveState() = false (م2، ف1)',
+          ),
+        ];
 }
 
 /// محتوى أول كتلة `{...}` تبدأ بـ [start]، مع موازنة الأقواس.
@@ -281,7 +339,7 @@ List<Violation> checkIosProject(String pbxproj, String infoPlist) {
       );
     }
   }
-  if (infoPlist.contains('UIBackgroundModes')) {
+  if (stripXmlComments(infoPlist).contains('UIBackgroundModes')) {
     v.add(
       const Violation(
         'ios-project',
@@ -289,22 +347,100 @@ List<Violation> checkIosProject(String pbxproj, String infoPlist) {
       ),
     );
   }
+  if (!RegExp(r'PrivacyInfo\.xcprivacy in Resources').hasMatch(pbxproj)) {
+    v.add(
+      const Violation(
+        'ios-privacy',
+        'PrivacyInfo.xcprivacy غير مضاف إلى Resources في Runner (ت9، ف10)',
+      ),
+    );
+  }
+  return v;
+}
+
+/// رموز استعادة الحالة في iOS (م2). أي منها في مصدر Runner يُرفض.
+final RegExp iosRestorationPattern = RegExp(
+  r'restorationIdentifier|restorationClass|shouldSaveSecureApplicationState|'
+  r'shouldRestoreSecureApplicationState|shouldSaveApplicationState|'
+  r'shouldRestoreApplicationState|stateRestorationActivity',
+);
+
+List<Violation> checkIosRestoration(Directory runnerDir) {
+  final v = <Violation>[];
+  if (!runnerDir.existsSync()) return v;
+  for (final f in runnerDir.listSync(recursive: true).whereType<File>()) {
+    final p = f.path;
+    final isXml = p.endsWith('.storyboard') || p.endsWith('.xib');
+    final isCode = p.endsWith('.swift') || p.endsWith('.m') || p.endsWith('.h');
+    if (!isXml && !isCode) continue;
+    final raw = f.readAsStringSync();
+    final text = isXml ? stripXmlComments(raw) : stripCStyleComments(raw);
+    final m = iosRestorationPattern.firstMatch(text);
+    if (m != null) {
+      v.add(
+        Violation(
+          'ios-restoration',
+          '${p.substring(runnerDir.parent.parent.path.length + 1)} يستخدم ${m.group(0)} (م2، ف1)',
+        ),
+      );
+    }
+  }
+  return v;
+}
+
+/// `PrivacyInfo.xcprivacy`: لا تتبع، ولا نطاقات تتبع، ولا أنواع بيانات مجمّعة (ت9).
+/// المحتوى النهائي (أسباب الواجهات المطلوبة) ينتظر privacy-officer في FE-13.
+List<Violation> checkPrivacyManifest(String? plistWithComments) {
+  if (plistWithComments == null) {
+    return const <Violation>[
+      Violation(
+        'ios-privacy',
+        'ios/Runner/PrivacyInfo.xcprivacy غير موجود (ت9)',
+      ),
+    ];
+  }
+  final plist = stripXmlComments(plistWithComments);
+  final v = <Violation>[];
+  if (!RegExp(r'<key>NSPrivacyTracking</key>\s*<false\s*/>').hasMatch(plist)) {
+    v.add(const Violation('ios-privacy', 'NSPrivacyTracking ليس false'));
+  }
+  for (final key in <String>[
+    'NSPrivacyTrackingDomains',
+    'NSPrivacyCollectedDataTypes',
+  ]) {
+    if (!RegExp('<key>$key</key>\\s*(<array\\s*/>|<array>\\s*</array>)')
+        .hasMatch(plist)) {
+      v.add(Violation('ios-privacy', '$key يجب أن يكون مصفوفة فارغة'));
+    }
+  }
   return v;
 }
 
 /// كل فحوص المصدر (لا تحتاج بناءً).
 List<Violation> runSourcePlatformChecks(Directory appRoot) {
   String read(String rel) => File('${appRoot.path}/$rel').readAsStringSync();
+  String? readOrNull(String rel) {
+    final f = File('${appRoot.path}/$rel');
+    return f.existsSync() ? f.readAsStringSync() : null;
+  }
+
   return <Violation>[
     ...checkSourceManifest(read('android/app/src/main/AndroidManifest.xml')),
     ...checkDataExtractionRules(
       read('android/app/src/main/res/xml/data_extraction_rules.xml'),
     ),
     ...checkAndroidGradle(read('android/app/build.gradle.kts')),
+    ...checkMainActivity(
+      read(
+        'android/app/src/main/kotlin/org/smartmoney/hassalati/MainActivity.kt',
+      ),
+    ),
     ...checkIosProject(
       read('ios/Runner.xcodeproj/project.pbxproj'),
       read('ios/Runner/Info.plist'),
     ),
+    ...checkIosRestoration(Directory('${appRoot.path}/ios/Runner')),
+    ...checkPrivacyManifest(readOrNull('ios/Runner/PrivacyInfo.xcprivacy')),
   ];
 }
 

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- هيكل أولي (مراجعة FE-01 ت9، ف10). المحتوى النهائي، وخاصة NSPrivacyAccessedAPITypes
+     (مثل UserDefaults أو File timestamp إن استُخدمت عبر أي حزمة)، يكتب في FE-13 ويعتمده privacy-officer.
+     الثابت من الآن ويفحصه app/tool: لا تتبع، ولا نطاقات تتبع، ولا أنواع بيانات مجمّعة. -->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array/>
+</dict>
+</plist>

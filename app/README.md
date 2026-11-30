@@ -16,29 +16,40 @@
 | `lib/guest/` | وضع الضيف (FE-06). ممنوع عليه `core/storage` و`core/sync` و`core/api` وحزم الشبكة و`dart:io` |
 | `packages/core/` | الترجمة (gen-l10n، والعربية افتراضياً)، والإعدادات (`AgeGroup`)، ومجلدات فارغة لـ `storage` و`sync` و`api` |
 | `../parent-dashboard/` | حزمة `parent_area`، وتُضاف حزمة مسار في `pubspec.yaml` عند PD-01 (السطر معلّق) |
-| `tool/checks/` | الفحوص الآلية (Dart فقط، دون تبعيات) |
+| `tool/` | حزمة أدوات مستقلة `hassalati_tool` (`pubspec.yaml` و`pubspec.lock` ملتزمان): الفحوص الآلية بـ `package:analyzer` (معتمد بشروط في TL-03)، وسكربتات البناء. لا تدخل التطبيق |
 | `tool/size/` | سكربتات قياس الحجم |
 
 ## الأوامر
 ```bash
-tool/ci.sh                  # pub get، وتطابق الترجمة المولّدة، والتنسيق، والفحوص المعمارية، وanalyze، وtest
-tool/ci.sh --android        # ومعه بناء AAB للإصدار وفحص الـ manifest المدمج (يحتاج Android SDK)
-tool/build_android_release.sh   # AAB مع R8 و--obfuscate و--split-debug-info خارج المستودع
+flutter --disable-analytics && dart --disable-analytics   # مرة واحدة لكل مطوّر (telemetry الأداة)
+tool/ci.sh                  # pub get بالقفل، وتطابق الترجمة، والتنسيق، والفحوص المعمارية، وanalyze وtest (app وcore وtool)
+tool/ci.sh --android        # ومعه بناء AAB للتحقق (توقيع debug) وفحص الـ manifest المدمج. يشغّله .github/workflows/app.yml
+tool/build_android_release.sh   # AAB للإصدار: يتطلب HASSALATI_SIGNING_PROPERTIES، مع R8 و--obfuscate و--split-debug-info خارج المستودع
 tool/size/measure_android_size.sh [--no-sample-assets]   # bundletool get-size total لـ arm64-v8a (يحتاج BUNDLETOOL_JAR)
 tool/size/measure_ios_size.sh [--no-sample-assets]       # App Thinning Size Report (macOS وXcode وHASSALATI_IOS_TEAM_ID)
+(cd tool && dart run bin/check_architecture.dart)        # الفحوص وحدها
 ```
-- رموز التصحيح تُكتب في `$HASSALATI_SYMBOLS_DIR` (الافتراضي `~/.hassalati/symbols`). السكربت يرفض أي مسار داخل المستودع.
-- توقيع الإصدار من ملف خارج المستودع يُشير إليه `HASSALATI_SIGNING_PROPERTIES` (TL-02). دونه يُوقَّع بمفتاح debug لقياس الحجم فقط.
-- أصول القياس العيّنة تُنشأ في نسخة مؤقتة خارج المستودع (`tool/size/make_probe_copy.sh`)، ولا تدخل المستودع.
+- **التوقيع (م3):** بناء release دون `HASSALATI_SIGNING_PROPERTIES` (ملف خارج المستودع، TL-02) **يُرفض** في Gradle وفي السكربت. الاستثناء الوحيد `HASSALATI_ALLOW_DEBUG_SIGNING=1`، ويضبطه `ci.sh --android` وسكربت قياس Android فقط، ومخرجه لا يُوزّع.
+- رموز التصحيح ونسخة `mapping.txt` من R8 تُكتب في `$HASSALATI_SYMBOLS_DIR` (الافتراضي `~/.hassalati/symbols`). السكربت يرفض أي مسار داخل المستودع قبل إنشائه.
+- أصول القياس العيّنة تُنشأ في نسخة مؤقتة خارج المستودع (`tool/size/make_probe_copy.sh`)، دون ملفات التوقيع أو `local.properties`.
 
-## الفحوص الآلية (`dart run tool/checks/check_architecture.dart`)
-1. حدود الضيف، متعدية عبر أي سلسلة import/export/part، ومنها الاستيراد الشرطي.
-2. لا `restorationScopeId` ولا `restorationId` ولا `RestorationMixin` ولا `Restorable*` في كود الحزم.
-3. قائمة المنع (ADR-000 البند 6) في `pubspec.lock` وفي أي استيراد. المرجع الكامل TL-03.
-4. تطابق إصدار Flutter.
-5. إعداد المنصتين في المصدر: الأذونات، وإزالة AD_ID، و`allowBackup`/`fullBackupContent`/`dataExtractionRules`، و`enableOnBackInvokedCallback`، وminSdk، وR8، وهدف iOS، وغياب `UIBackgroundModes`.
+## الفحوص الآلية (`tool/bin/check_architecture.dart`)
+تحليل نحوي حقيقي بـ `package:analyzer` (لا تعابير نمطية على Dart):
+1. **حدود الضيف**، متعدية عبر أي سلسلة import/export/part ومنها الاستيراد الشرطي: لا `core/storage` ولا `core/sync` ولا `core/api`، و**قائمة سماح** للحزم ومكتبات `dart:`، ومنع واجهات SDK مثل `NetworkImage` و`Image.network` و`MethodChannel` و`HttpOverrides` و`SystemChannels` و`Clipboard`. والضمان النهائي اختبارات FE-06 وقت التشغيل.
+2. **سلامة الـ URI** في كل الحزم المحلية: ثابت (لا استيفاء)، والمخطط `package:` أو `dart:` أو نسبي فقط، والملف موجود، ولا روابط رمزية.
+3. **لا استعادة حالة:** `restorationScopeId` و`restorationId` و`restorationManager` و`rootBucket` و`RestorationManager` و`RestorationBucket` و`Restorable*`. ومعها `MainActivity.shouldRestoreAndSaveState() = false` على Android، ولا `restorationIdentifier` في iOS.
+4. **قائمة المنع** من `docs/security/package-denylist.txt` (المصدر الواحد، tech-lead): أنماط pub على ملفات القفل والاستيرادات، وmaven على `android/app/gradle.lockfile`، وcocoapods على `ios/Podfile.lock`، إن وُجدت.
+5. تطابق إصدار Flutter.
+6. إعداد المنصتين (بعد إزالة تعليقات XML وKotlin): الأذونات، وإزالة AD_ID، والنسخ الاحتياطي، والرجوع التنبئي، وminSdk، وR8، وحارس التوقيع، وهدف iOS، وغياب `UIBackgroundModes`، و`PrivacyInfo.xcprivacy` دون تتبع ومضاف إلى Resources.
 
-`tool/checks/check_android_manifest.dart` يفحص الـ manifest **المدمج** بعد البناء.
+`tool/bin/check_android_manifest.dart` يفحص الـ manifest **المدمج** بعد البناء، ومنه قائمة سماح للمكوّنات (`<service>` و`<receiver>` و`<provider>`). القائمة أولية وتُراجع عند أول بناء حقيقي.
+
+## ملفات القفل الأصلية (TL-03)
+- **Gradle:** `dependencyLocking { lockAllConfigurations() }` مفعّل في `android/app/build.gradle.kts`. لم يُنشأ `android/app/gradle.lockfile` بعد، لأن AGP يحتاج Android SDK لتهيئة المشروع وهو غير متاح في بيئة FE-01. على أول بيئة فيها SDK: `cd android && ./gradlew :app:dependencies --write-locks` ثم التزام الملف. حتى ذلك الحين يعمل البناء دون قفل (الوضع الافتراضي لا يفشل عند غياب الملف).
+- **CocoaPods:** يُلتزم `ios/Podfile.lock` بعد أول `pod install` على Mac. لا توجد pods اليوم (لا حزم أصلية).
+
+## الاتجاه
+عمودي فقط على المنصتين (`screenOrientation="portrait"`، و`UISupportedInterfaceOrientations`). قرار مؤقت على مستوى التطبيق حتى يؤكده ux-designer (مراجعة FE-01 ت8).
 
 ## الكردية (`ckb`) لاحقاً
 أضف `packages/core/lib/l10n/arb/app_ckb.arb` ثم `flutter gen-l10n` في `packages/core`، ومفوّضاً مخصصاً لترجمات Material/Cupertino (ADR-001 س12).

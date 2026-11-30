@@ -1,19 +1,19 @@
-// فحص الـ manifest المدمج بعد بناء Android release (ف4، ف5، ADR-001 س9):
+// فحص الـ manifest المدمج بعد بناء Android release (ف4، ف5، ADR-001 س9، ت2):
 //
-//   dart run tool/checks/check_android_manifest.dart            # يبحث في build/
-//   dart run tool/checks/check_android_manifest.dart <path.xml>  # مسار صريح
+//   (cd app/tool && dart run bin/check_android_manifest.dart [مسار-app] [مسار-manifest])
 //
 // يُشغَّل بعد `flutter build appbundle --release`، لأن الـ manifest المدمج
 // يشمل ما تضيفه المكتبات (مثل AD_ID) ولا يُرى في ملف المصدر.
 
 import 'dart:io';
 
-import 'src/platform_checks.dart';
+import 'package:hassalati_tool/app_root.dart';
+import 'package:hassalati_tool/hassalati_checks.dart';
 
 void main(List<String> args) {
-  final appRoot = Directory.current;
-  final File? manifest = args.isNotEmpty
-      ? File(args.first)
+  final appRoot = resolveAppRoot(args);
+  final File? manifest = args.length > 1
+      ? File(args[1])
       : findMergedReleaseManifest(appRoot);
   if (manifest == null || !manifest.existsSync()) {
     stderr.writeln(

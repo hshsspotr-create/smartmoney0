@@ -1,0 +1,22 @@
+name: hassalati_tool
+description: >-
+  الفحوص المعمارية لتطبيق حصّالتي (FE-01): حدود وضع الضيف، ومنع استعادة الحالة،
+  وقائمة منع الحزم، وإعداد المنصتين. أداة تطوير وCI فقط، ولا تدخل التطبيق.
+publish_to: 'none'
+version: 0.2.0
+
+environment:
+  sdk: ^3.14.0
+
+# `analyzer` معتمد بشروط في TL-03 (docs/security/dependencies.md): تبعية جديدة (أداة فقط، لا تدخل حزمة التطبيق)،
+# لتحليل توجيهات الاستيراد والرموز تحليلاً نحوياً حقيقياً بدل التعابير النمطية
+# (مراجعة FE-01، م1). القفل pubspec.lock ملتزم.
+dependencies:
+  analyzer: ^14.7.0
+
+dev_dependencies:
+  # flutter_test وflutter_lints معتمدتان (docs/security/dependencies.md 4.1)، فلا نضيف
+  # package:test ولا lints. الاختبارات تُشغَّل بـ `flutter test` في هذا المجلد.
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

@@ -17,16 +17,23 @@ source "$(dirname "$0")/../lib.sh"
 
 DEST="${1:?مجلد الهدف مطلوب}"
 SAMPLES=1
-[[ "${2:-}" == "--no-sample-assets" ]] && SAMPLES=0
-
-case "$(mkdir -p "$DEST" && cd "$DEST" && pwd -P)/" in
-  "$(cd "$REPO_DIR" && pwd -P)/"*) die "مجلد الهدف داخل المستودع" ;;
+case "${2:-}" in
+  "") ;;
+  --no-sample-assets) SAMPLES=0 ;;
+  *) die "وسيط غير معروف: $2 (المسموح --no-sample-assets فقط)" ;;
 esac
+[[ $# -le 2 ]] || die "وسائط زائدة"
+
+assert_outside_repo "$DEST"
+mkdir -p "$DEST"
 
 # نسخ app/ دون مخرجات البناء. parent-dashboard يُنسخ إن وُجد لأن app يعتمد عليه بمسار نسبي.
 mkdir -p "$DEST/app"
+# لا تُنسخ ملفات التوقيع ولا الإعداد المحلي (ت7).
 tar -C "$APP_DIR" --exclude=./build --exclude=./.dart_tool --exclude=./packages/core/.dart_tool \
-  --exclude=./android/.gradle --exclude=./ios/Pods -cf - . | tar -C "$DEST/app" -xf -
+  --exclude=./tool/.dart_tool --exclude=./android/.gradle --exclude=./ios/Pods \
+  --exclude=key.properties --exclude=local.properties --exclude='*.jks' --exclude='*.keystore' \
+  -cf - . | tar -C "$DEST/app" -xf -
 if [[ -d "$REPO_DIR/parent-dashboard" ]]; then
   cp -R "$REPO_DIR/parent-dashboard" "$DEST/parent-dashboard"
 fi

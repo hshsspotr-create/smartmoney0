@@ -9,15 +9,39 @@ plugins {
 
 // توقيع الإصدار: ملف خصائص **خارج المستودع** يُحدَّد مساره بمتغير البيئة
 // HASSALATI_SIGNING_PROPERTIES (TL-02). المفاتيح: storeFile وstorePassword
-// وkeyAlias وkeyPassword. دون المتغير يُوقَّع بناء release بمفتاح debug،
-// وهذا مقبول لقياس الحجم محلياً فقط، ولا يُرفع إلى المتجر.
-val signingPropertiesPath: String? = System.getenv("HASSALATI_SIGNING_PROPERTIES")
+// وkeyAlias وkeyPassword.
+// دون المتغير **يُرفض** أي بناء release (مراجعة FE-01 م3)، إلا مع
+// HASSALATI_ALLOW_DEBUG_SIGNING=1 الذي يضبطه سكربتا قياس الحجم وبناء التحقق في
+// tool/ci.sh فقط. الناتج حينها موقّع بمفتاح debug ولا يُرفع إلى المتجر ولا يُوزّع.
+val signingPropertiesPath: String? =
+    System.getenv("HASSALATI_SIGNING_PROPERTIES")?.takeIf { it.isNotBlank() }
 val releaseSigning: Properties? =
     signingPropertiesPath?.let { path ->
         val file = file(path)
         require(file.isFile) { "HASSALATI_SIGNING_PROPERTIES does not point to a file" }
         Properties().apply { FileInputStream(file).use { load(it) } }
     }
+
+val allowDebugSigning: Boolean = System.getenv("HASSALATI_ALLOW_DEBUG_SIGNING") == "1"
+val releaseTaskRequested: Boolean =
+    gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+if (releaseSigning == null && releaseTaskRequested) {
+    if (!allowDebugSigning) {
+        throw GradleException(
+            "Release build refused: HASSALATI_SIGNING_PROPERTIES is not set. " +
+                "Debug signing is allowed only for size measurement / CI verification " +
+                "(HASSALATI_ALLOW_DEBUG_SIGNING=1). See app/README.md.",
+        )
+    }
+    logger.warn("WARNING: release build signed with the DEBUG key (HASSALATI_ALLOW_DEBUG_SIGNING=1). Do not distribute.")
+}
+
+// قفل تبعيات Gradle (TL-03): android/app/gradle.lockfile يُنشأ بـ
+//   ./gradlew :app:dependencies --write-locks
+// ويُلتزم، ويفحصه tool/check_architecture (أنماط maven في package-denylist.txt) وosv-scanner.
+dependencyLocking {
+    lockAllConfigurations()
+}
 
 android {
     namespace = "org.smartmoney.hassalati"

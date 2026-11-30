@@ -70,7 +70,7 @@
 | `listen` | 1.0.1 | riverpod | BSD-3-Clause | flutter.dev، 2026-07 | **معتمد** |
 | `meta`، `collection`، `async`، `clock`، `stack_trace`، `path`، `characters`، `material_color_utilities`، `vector_math`، `source_span`، `string_scanner`، `term_glyph`، `boolean_selector`، `stream_channel`، `matcher`، `test_api`، `fake_async`، `leak_tracker*`، `vm_service`، `lints`، `sky_engine`، `flutter_web_plugins` | كما في القفل | Flutter وriverpod | BSD-3-Clause أو MIT | حزم dart.dev وflutter.dev الأساسية. ما يخص الاختبار منها لا يدخل حزمة الإصدار | **معتمد** |
 
-**النتيجة:** لا شيء من قائمة المنع (ويفحصه `app/tool/checks` آلياً في `pubspec.lock`). لا حزمة تتصل بالشبكة. التراخيص كلها BSD-3-Clause أو MIT.
+**النتيجة:** لا شيء من قائمة المنع (ويفحصه حزمة الأدوات `app/tool` (`hassalati_tool`) آلياً في `pubspec.lock`). لا حزمة تتصل بالشبكة. التراخيص كلها BSD-3-Clause أو MIT.
 
 ### 4.2 الخادم (`backend/`)، BE-01
 
@@ -117,8 +117,8 @@
 | البند | الحالة |
 |---|---|
 | قائمة المنع: مصدر واحد | **منفّذ**: `docs/security/package-denylist.txt` (82 نمط pub، و38 maven، و38 cocoapods، و11 npm). فحصتُها على القفلين الحاليين: صفر تطابق مع الحزم المعتمدة، وكل أسماء م7 في مراجعة FE-01 تُمنع |
-| فحص قائمة المنع في `pubspec.lock` | **منفّذ** في `app/tool/checks` (FE-01)، ويعمل في `app.yml`. **على frontend-dev:** أن يقرأ الفحص الأنماط من `docs/security/package-denylist.txt` بدل القائمة المضمّنة في `architecture_checks.dart` (م7)، وأن يطابق الاسم كاملاً دون حساسية لحالة الأحرف |
-| فحص الـ manifest المدمج في Android (الأذونات وإزالة AD_ID) | **منفّذ** في `app/tool/checks/check_android_manifest.dart`، ويعمل في `app.yml` عبر `ci.sh --android` |
+| فحص قائمة المنع في `pubspec.lock` | **منفّذ** في حزمة الأدوات `app/tool` (`hassalati_tool`) (FE-01)، ويعمل في `app.yml`. **على frontend-dev:** أن يقرأ الفحص الأنماط من `docs/security/package-denylist.txt` بدل القائمة المضمّنة في `app/tool/lib/checks/architecture_checks.dart` (م7، نُفّذ)، وأن يطابق الاسم كاملاً دون حساسية لحالة الأحرف |
+| فحص الـ manifest المدمج في Android (الأذونات وإزالة AD_ID) | **منفّذ** في `app/tool/bin/check_android_manifest.dart`، ويعمل في `app.yml` عبر `ci.sh --android` |
 | `npm audit` على كل طلب دمج للخادم | **منفّذ** في `backend.yml` (`--audit-level=high`) |
 | فحص قائمة المنع في تبعيات Gradle وCocoaPods المحلولة | **مفتوح**. Gradle: على frontend-dev تفعيل dependency locking (`dependencyLocking { lockAllConfigurations() }` و`./gradlew dependencies --write-locks`)، والتزام `gradle.lockfile`، ثم يقرؤه الفحص مع قائمة المنع (أنماط maven)، ويفحصه osv-scanner تلقائياً. CocoaPods: التزام `ios/Podfile.lock` بعد أول `pod install`، ويُفحص بأنماط cocoapods. فحص iOS الكامل يحتاج مشغّل macOS |
 | فحص `PrivacyInfo.xcprivacy` وأطر التتبع في iOS | **مفتوح** (مع بناء iOS) |

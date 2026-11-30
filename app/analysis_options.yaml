@@ -10,6 +10,8 @@ analyzer:
     - android/**
     - ios/**
     - packages/**
+    # حزمة الأدوات app/tool مستقلة وتُحلَّل في مجلدها.
+    - tool/**
 
 linter:
   rules:

@@ -15,13 +15,23 @@ source "$(dirname "$0")/../lib.sh"
 require_pinned_flutter
 [[ -n "${BUNDLETOOL_JAR:-}" && -f "$BUNDLETOOL_JAR" ]] || die "اضبط BUNDLETOOL_JAR على bundletool-all.jar"
 
+disable_tool_analytics
+case "${1:-}" in
+  ""|--no-sample-assets) ;;
+  *) die "وسيط غير معروف: $1" ;;
+esac
+
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/hassalati-size-XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 PROBE_APP="$("$(dirname "$0")/make_probe_copy.sh" "$WORK/src" "${1:-}" | tail -1)"
 SYMBOLS="$(symbols_dir_for android-size-probe)"
 
-(cd "$PROBE_APP" && flutter pub get >/dev/null && \
+# بناء القياس وحده يُسمح له بتوقيع debug (م3). الناتج لا يُوزّع ويُحذف مع WORK.
+echo "تحذير: بناء قياس موقّع بمفتاح DEBUG، لا يُوزّع." >&2
+(cd "$PROBE_APP" && flutter pub get --enforce-lockfile >/dev/null && \
+  HASSALATI_ALLOW_DEBUG_SIGNING=1 \
   flutter build appbundle --release --obfuscate --split-debug-info="$SYMBOLS" --tree-shake-icons)
+copy_r8_mapping "$PROBE_APP" "$SYMBOLS"
 AAB="$PROBE_APP/build/app/outputs/bundle/release/app-release.aab"
 
 cat > "$WORK/arm64.json" <<'JSON'

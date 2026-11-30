@@ -1,5 +1,5 @@
 # قائمة منع الحزم: المصدر الواحد (TL-03، ADR-000 البند 6). المالك: tech-lead (CODEOWNERS).
-# يقرؤها app/tool/checks (frontend-dev) وأي فحص لاحق لـ Gradle وCocoaPods وnpm. لا تُنسخ القائمة في الكود.
+# يقرؤها حزمة الأدوات app/tool (frontend-dev) وأي فحص لاحق لـ Gradle وCocoaPods وnpm. لا تُنسخ القائمة في الكود.
 #
 # الصيغة: سطر لكل قاعدة:   <ecosystem> <regex>   # تعليق اختياري
 #   ecosystem: pub | maven | cocoapods | npm
