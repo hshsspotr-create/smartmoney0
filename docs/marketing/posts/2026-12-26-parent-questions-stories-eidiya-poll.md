@@ -10,7 +10,7 @@ mentions_data_or_privacy: false
 shows_app_screens: false
 real_people_in_media: none
 written_consent_ref: ""
-status: changes-requested
+status: draft
 author: social-media-specialist
 ---
 
@@ -115,7 +115,7 @@ author: social-media-specialist
 
 | الجهة | القرار | التاريخ | الملاحظات |
 |---|---|---|---|
-| marketing-manager (الرسالة والتوقيت) | يحتاج تعديلاً | 2026-12-14 | تصحيح «بعدين العيد» (انظر رأس الملف) |
+| marketing-manager (الرسالة والتوقيت) | معتمد | 2026-12-14 | بعد تصحيح «شنو تريد تشتري بعد العيد؟» |
 | kids-content-manager (المحتوى التعليمي والمالي) | | | |
 | privacy-officer (البيانات والخصوصية، أو "غير مطلوب" مع السبب) | | | مطلوب: ردود الستوري في الخاص ونتائج الاستطلاع |
 | **الاعتماد النهائي** (marketing-manager بعد اكتمال الثلاثة) | | | |

@@ -10,7 +10,7 @@ mentions_data_or_privacy: true
 shows_app_screens: false
 real_people_in_media: none # تيك توك الاختياري: أيدي بالغ فقط
 written_consent_ref: ""
-status: changes-requested
+status: draft
 author: social-media-specialist
 ---
 
@@ -183,7 +183,7 @@ author: social-media-specialist
 
 | الجهة | القرار | التاريخ | الملاحظات |
 |---|---|---|---|
-| marketing-manager (الرسالة والتوقيت) | يحتاج تعديلاً | 2026-12-14 | «مثلاً» قبل الأسعار. لا تيك توك هذا الأسبوع (انظر رأس الملف) |
+| marketing-manager (الرسالة والتوقيت) | معتمد | 2026-12-14 | بعد إضافة «مثلاً» قبل الأسعار. نسخة تيك توك لا تُنشر في الأسبوع الأول |
 | kids-content-manager (المحتوى التعليمي والمالي) | | | |
 | privacy-officer (البيانات والخصوصية، أو "غير مطلوب" مع السبب) | | | إلزامي: [خصوصية] في التقويم، ودعوة رسائل خاصة |
 | **الاعتماد النهائي** (marketing-manager بعد اكتمال الثلاثة) | | | |

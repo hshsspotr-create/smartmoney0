@@ -10,7 +10,7 @@ mentions_data_or_privacy: false
 shows_app_screens: false
 real_people_in_media: adults # أيدي بالغ وصوت فقط، بلا وجوه
 written_consent_ref: "" # [مرجع موافقة صاحب اليدين والصوت إن لم يكن من الفريق: يُحفظ خارج المستودع]
-status: changes-requested
+status: draft
 author: social-media-specialist
 ---
 
@@ -149,7 +149,7 @@ author: social-media-specialist
 
 | الجهة | القرار | التاريخ | الملاحظات |
 |---|---|---|---|
-| marketing-manager (الرسالة والتوقيت) | يحتاج تعديلاً | 2026-12-14 | «بدون زعل» وعد بنتيجة (انظر رأس الملف) |
+| marketing-manager (الرسالة والتوقيت) | معتمد | 2026-12-14 | بعد حذف «بدون زعل». السكريبت 64 كلمة مقبول كما هو، دون إضافة «شوية شوية» |
 | kids-content-manager (المحتوى التعليمي والمالي) | | | |
 | privacy-officer (البيانات والخصوصية، أو "غير مطلوب" مع السبب) | | | مطلوب لدعوة الرسائل الخاصة فقط |
 | **الاعتماد النهائي** (marketing-manager بعد اكتمال الثلاثة) | | | |
