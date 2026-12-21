@@ -147,7 +147,7 @@ def nakhla():
     dates = ""
     for bx in (66, 174):
         for dx, dy in [(0, 0), (-9, 9), (9, 9), (0, 17), (-9, 25), (9, 25), (0, 33)]:
-            dates += f'<ellipse cx="{bx+dx}" cy="{112+dy}" rx="6" ry="7.5" fill="#E07A2E" stroke="{INK}" stroke-width="2.5"/>'
+            dates += f'<ellipse cx="{bx+dx}" cy="{112+dy}" rx="6" ry="7.5" fill="#9C4A1C" stroke="{INK}" stroke-width="2.5"/>'
     trunk = (f'<rect x="84" y="104" width="72" height="116" rx="30" fill="#C4884F" stroke="{INK}" stroke-width="{SW}"/>'
              f'<path d="M90,124 Q120,132 150,124 M88,196 Q120,204 152,196 M86,212 Q120,218 154,212" stroke="#9A6436" stroke-width="4" fill="none" stroke-linecap="round"/>')
     stems = "".join(f'<path d="M120,96 Q{bx},{96} {bx},{110}" stroke="#C98A3A" stroke-width="5" fill="none"/>' for bx in (66, 174))
@@ -190,7 +190,7 @@ def zain():
     hair = (f'<path d="M64,92 C60,50 90,32 122,34 C156,34 182,54 176,92 C168,72 150,62 132,64 C140,56 138,52 136,50 '
             f'C124,62 100,66 84,66 C74,72 68,80 64,92Z" fill="#4A3426" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round"/>'
             f'<path d="M118,36 C116,24 126,16 134,20 C128,24 128,30 130,36" fill="#4A3426" stroke="{INK}" stroke-width="4" stroke-linejoin="round"/>')
-    held = arm(88, 160, 50, 132, TEAL_D) + arm(152, 160, 196, 132, TEAL_D) + coin(200, 120, 18)
+    held = arm(88, 160, 50, 132, TEAL_D) + arm(152, 160, 196, 132, TEAL_D) + coin(200, 120, 18) + heart(44, 118, 0.55, "#FF7FA8")
     return kid(TEAL, hair, held)
 
 
@@ -201,7 +201,7 @@ def noor():
             f'fill="#5A3A28" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round"/>'
             f'<path d="M150,40 l20,-14 l2,22 Z M150,40 l-4,-22 l20,8 Z" fill="#FF7FA8" stroke="{INK}" stroke-width="4" stroke-linejoin="round"/>'
             f'<circle cx="152" cy="38" r="6" fill="#FF5C8F" stroke="{INK}" stroke-width="3.5"/>')
-    held = arm(88, 160, 104, 178, PURP_D) + arm(152, 160, 136, 178, PURP_D) + heart(120, 170, 0.75, "#FF7FA8")
+    held = arm(88, 160, 104, 178, PURP_D) + arm(152, 160, 136, 178, PURP_D) + coin(120, 172, 17) + heart(204, 150, 0.5, "#FF7FA8")
     return kid(PURP, hair, held)
 
 
@@ -229,15 +229,15 @@ def badge_saver():
     return (f'<polygon points="{" ".join(pts)}" fill="{GREEN}" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round"/>'
             f'<circle cx="120" cy="120" r="78" fill="{CREAM}" stroke="{INK}" stroke-width="4"/>'
             + star_path(120, 70, 20, GOLD) +
-            f'<text x="120" y="134" font-size="34" class="t" fill="{GREEN_D}">أنا مُدّخر</text>'
-            f'<text x="120" y="172" font-size="34" class="t" fill="{ORANGE}">ذكي!</text>')
+            f'<text x="120" y="134" font-size="34" class="t" fill="{GREEN_D}">أنا أدّخر</text>'
+            f'<text x="120" y="172" font-size="34" class="t" fill="{ORANGE}">بذكاء!</text>')
 
 
 def bubble_think():
     return (f'<path d="M30,60 Q30,30 60,30 H180 Q210,30 210,60 V140 Q210,170 180,170 H110 L70,210 L80,170 H60 Q30,170 30,140Z" '
             f'fill="#fff" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round"/>'
-            f'<text x="120" y="92" font-size="32" class="t" fill="{TEAL_D}">فكّر قبل</text>'
-            f'<text x="120" y="138" font-size="32" class="t" fill="{RED}">ما تشتري!</text>'
+            f'<text x="120" y="92" font-size="32" class="t" fill="{TEAL_D}">نفكّر قبل</text>'
+            f'<text x="120" y="138" font-size="32" class="t" fill="{PURP_D}">ما نشتري!</text>'
             + f'<circle cx="196" cy="34" r="20" fill="{GOLD}" stroke="{INK}" stroke-width="4"/>'
             f'<text x="196" y="45" font-size="28" class="t" fill="{INK}">؟</text>')
 
@@ -248,11 +248,15 @@ def heart_give():
             f'<text x="120" y="146" font-size="27" class="t" fill="#fff" stroke="{INK}" stroke-width="7" paint-order="stroke">يكبّر القلب</text>')
 
 
-def star_bravo():
+def star_bravo(word="إيدك!", col=RED):
     return (star_path(120, 124, 108, GOLD) +
-            f'<text x="120" y="138" font-size="31" class="t" fill="{INK}">عاشت</text>'
-            f'<text x="120" y="172" font-size="31" class="t" fill="{RED}">إيدك!</text>'
-            + face(120, 96, 0.55))
+            f'<text x="120" y="140" font-size="28" class="t" fill="{INK}">عاشت</text>'
+            f'<text x="120" y="169" font-size="28" class="t" fill="{col}">{word}</text>'
+            + face(120, 84, 0.5))
+
+
+def star_bravo_f():
+    return star_bravo("إيدچ!", PURP_D)
 
 
 def done_check():
@@ -266,22 +270,23 @@ def steps_goal():
     foot = lambda x, y, r, c: (f'<g transform="rotate({r} {x} {y})"><ellipse cx="{x}" cy="{y}" rx="13" ry="19" fill="{c}" stroke="{INK}" stroke-width="4"/>'
                                + "".join(f'<circle cx="{x+dx}" cy="{y-26+dy}" r="4.5" fill="{c}" stroke="{INK}" stroke-width="2.5"/>'
                                          for dx, dy in [(-9, 4), (-3, 0), (4, 0), (10, 4)]) + '</g>')
-    return (foot(52, 196, -20, TEAL) + foot(86, 162, 15, GOLD) + foot(112, 136, -18, PURP) + foot(146, 104, 14, RED)
-            + f'<path d="M186,36 V112" stroke="{INK}" stroke-width="6" stroke-linecap="round"/>'
-            f'<path d="M186,38 L226,52 L186,66Z" fill="{GREEN}" stroke="{INK}" stroke-width="4.5" stroke-linejoin="round"/>'
-            + f'<text x="160" y="190" font-size="25" class="t" fill="{INK}">خطوة خطوة</text>'
-            f'<text x="168" y="222" font-size="25" class="t" fill="{GREEN_D}">نوصل للهدف</text>')
+    return (f'<rect x="14" y="16" width="216" height="216" rx="40" fill="{CREAM}" stroke="{INK}" stroke-width="4"/>'
+            + foot(48, 128, -20, TEAL) + foot(78, 100, 15, GOLD) + foot(110, 80, -18, PURP) + foot(142, 58, 14, RED)
+            + f'<path d="M180,36 V112" stroke="{INK}" stroke-width="6" stroke-linecap="round"/>'
+            f'<path d="M180,38 L214,52 L180,66Z" fill="{GREEN}" stroke="{INK}" stroke-width="4.5" stroke-linejoin="round"/>'
+            + f'<text x="122" y="178" font-size="27" class="t" fill="{INK}">خطوة خطوة</text>'
+            f'<text x="122" y="212" font-size="27" class="t" fill="{GREEN_D}">نوصل للهدف</text>')
 
 
 # ملصقات عريضة (خانتان)
 def wordmark():
-    return (f'<defs><linearGradient id="wm" x1="1" x2="0"><stop offset="0" stop-color="{PURP}"/><stop offset=".3" stop-color="{RED}"/>'
-            f'<stop offset=".55" stop-color="{GOLD}"/><stop offset=".75" stop-color="{GREEN}"/><stop offset="1" stop-color="{TEAL}"/></linearGradient></defs>'
+    return (f'<defs><linearGradient id="wm" x1="1" x2="0"><stop offset="0" stop-color="{PURP_D}"/><stop offset=".3" stop-color="#E0463A"/>'
+            f'<stop offset=".55" stop-color="{GOLD_D}"/><stop offset=".75" stop-color="{GREEN_D}"/><stop offset="1" stop-color="{TEAL_D}"/></linearGradient></defs>'
             f'<path d="M70,78 Q155,34 240,34" stroke="{TEAL}" stroke-width="12" fill="none" stroke-linecap="round"/>'
             f'<path d="M240,34 Q325,34 410,78" stroke="{GOLD}" stroke-width="12" fill="none" stroke-linecap="round"/>'
             + coin(240, 34, 24) +
-            f'<text x="240" y="162" font-size="84" class="t" fill="url(#wm)">أموالي الذكية</text>'
-            f'<text x="240" y="216" font-size="32" class="t" fill="#5E5E5E" style="font-family:\'Baloo\';letter-spacing:1px">— my smart money —</text>')
+            f'<text x="240" y="162" font-size="84" class="t" fill="url(#wm)" stroke="{INK}" stroke-width="5" stroke-linejoin="round" paint-order="stroke">أموالي الذكية</text>'
+            f'<text x="240" y="218" font-size="36" class="t" fill="#3F3F3F" style="font-family:\'Baloo\';letter-spacing:1px">— my smart money —</text>')
 
 
 def banner():
@@ -299,17 +304,21 @@ STICKERS = [
     ("S02", "وفّور", "صندوق التوفير", waffour, False),
     ("S03", "حسّوب", "صندوق الإنفاق — يخطّط قبل الشراء", hasoob, False),
     ("S04", "حنّون", "صندوق الصدقة", hanoon, False),
-    ("S05", "زين", "طفل مدّخر (9-12)", zain, False),
-    ("S06", "نور", "طفلة معطاءة (6-8)", noor, False),
+    ("S05", "زين", "يدّخر ويعطي", zain, False),
+    ("S06", "نور", "تدّخر وتعطي", noor, False),
     ("S07", "حكيم", "البومة المعلّمة", hakeem, False),
-    ("S08", "نبتة", "المال ينمو بالصبر", nabta, False),
+    ("S08", "نبتة", "التوفير يكبر شوية شوية", nabta, False),
     ("S09", "نخلة الخير", "لمسة عراقية: النخلة والتمر", nakhla, False),
     ("S10", "جرّة الهدف", "هدف الادخار", jar, False),
-    ("S11", "شارة المدّخر", "مكافأة", badge_saver, False),
-    ("S12", "فكّر قبل ما تشتري", "رسالة تعليمية", bubble_think, False),
+    ("S11", "أنا أدّخر بذكاء", "شارة تشجيع", badge_saver, False),
+    ("S12", "نفكّر قبل ما نشتري", "رسالة تعليمية", bubble_think, False),
     ("S13", "العطاء يكبّر القلب", "رسالة تعليمية", heart_give, False),
-    ("S14", "عاشت إيدك", "تشجيع", star_bravo, False),
-    ("S15", "مهمّة منجزة", "لجدول المهام المنزلية", done_check, False),
+    ("S14", "عاشت إيدك", "تشجيع (للولد)", star_bravo, False),
+    ("S14b", "عاشت إيدچ", "تشجيع (للبنت)", star_bravo_f, False),
+    ("S15", "مهمّة منجزة", "تشجيع على المساعدة في البيت", done_check, False),
+    ("S15", "مهمّة منجزة", "نسخة إضافية لجدول المهام", done_check, False),
+    ("S14", "عاشت إيدك", "نسخة إضافية", star_bravo, False),
+    ("S14b", "عاشت إيدچ", "نسخة إضافية", star_bravo_f, False),
     ("S16", "خطوة خطوة", "تخطيط الأهداف", steps_goal, False),
     ("S17", "شعار أموالي الذكية", "الشعار النصّي", wordmark, True),
     ("S18", "ادّخر اليوم", "الشعار الدعائي", banner, True),
@@ -341,11 +350,11 @@ header p {{ font-size: 18px; color: #7A6E66; margin-top: 6px; }}
 .spec {{ text-align: left; font-size: 15px; line-height: 1.5; color: #7A6E66; background: #fff;
   border: 2px solid #EFE4D0; border-radius: 16px; padding: 10px 16px; }}
 .spec b {{ color: {INK}; }}
-main {{ display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 268px; gap: 6px 14px; }}
+main {{ display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 222px; gap: 6px 14px; }}
 .cell {{ display: flex; flex-direction: column; align-items: center; justify-content: center; }}
 .cell.wide {{ grid-column: span 2; }}
-.cell svg {{ width: 226px; height: 226px; overflow: visible; filter: drop-shadow(0 4px 5px rgba(58,46,42,.18)); }}
-.cell.wide svg {{ width: 452px; }}
+.cell svg {{ width: 192px; height: 192px; overflow: visible; filter: drop-shadow(0 4px 5px rgba(58,46,42,.18)); }}
+.cell.wide svg {{ width: 384px; }}
 figcaption {{ font-size: 16px; text-align: center; line-height: 1.15; margin-top: 2px; }}
 figcaption b {{ color: {ORANGE}; font-family: monospace; font-size: 14px; }}
 figcaption small {{ display: block; font-size: 13px; color: #9A8E85; }}
@@ -368,7 +377,7 @@ body.print .cell svg {{ filter: none; }}
   </filter></defs></svg>
 <header>
   <div><h1>أموالي الذكية <span>· ورقة ملصقات</span></h1>
-  <p>شخصيات أصلية للمشروع — كتالوج DTF، الإصدار 1</p></div>
+  <p>شخصيات أصلية للمشروع — كتالوج DTF، الإصدار 2 (بعد المراجعة)</p></div>
   <div class="spec"><b>المقاس:</b> A3 ‏(297×420 ملم) · 300 DPI<br><b>الملف:</b> PNG بخلفية شفافة<br><b>الحافة:</b> إطار أبيض 2 ملم حول كل ملصق</div>
 </header>
 <main>{''.join(cells)}</main>
