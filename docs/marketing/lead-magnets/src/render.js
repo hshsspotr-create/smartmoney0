@@ -10,6 +10,10 @@ const files = [
   ['03-qaren.html', '03-price-tracking-sheet'],
   ['04-amaan.html', '04-family-digital-safety-card'],
   ['05-card.html', '05-balance-game-sheet'],
+  ['06-ihtifal.html', '06-new-year-celebration-ideas'],
+  ['07-shahar.html', '07-family-no-buy-month'],
+  ['08-yom.html', '08-wait-a-day-card'],
+  ['09-itnashar.html', '09-annual-expenses-by-12'],
 ];
 
 (async () => {
